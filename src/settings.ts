@@ -19,6 +19,8 @@ export interface Settings {
   maxStorageGB: number;
   /** Retention: delete clips older than this many days; 0 = keep until space runs out. */
   maxAgeDays: number;
+  /** Go to the black screen when watching starts and after a minute untouched while armed. */
+  blackScreenWhenArmed: boolean;
 }
 
 const KEY = 'motioncam.settings.v1';
@@ -31,6 +33,7 @@ export const defaultSettings: Settings = {
   maxClipMin: 5,
   maxStorageGB: 4,
   maxAgeDays: 30,
+  blackScreenWhenArmed: true,
 };
 
 /** Allowed ranges; values outside are clamped on load and on update. */

@@ -4,7 +4,9 @@
 // Stores:
 //   clips   keyPath 'id'  — ClipRecord, small, loaded all at once for the list
 //   thumbs  key = clip id — JPEG Blob, loaded per visible clip
-// Bump DB_VERSION and extend `upgrade` when adding stores (event log, M7).
+//   events  auto-increment key — LogEntry (event log), added in version 2
+// Bump DB_VERSION and extend onupgradeneeded when adding stores; existing
+// data is kept (each store is only created if missing).
 
 import type { MimeChoice } from '../recorder/mime';
 import type { StopReason } from '../recorder/recorder';
@@ -26,9 +28,21 @@ export interface ClipRecord {
 }
 
 const DB_NAME = 'motioncam';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const CLIPS = 'clips';
 const THUMBS = 'thumbs';
+const EVENTS = 'events';
+
+export type LogKind = 'app' | 'armed' | 'watching' | 'motion' | 'disarmed' | 'error' | 'camera' | 'power' | 'cleanup';
+
+export interface LogEntry {
+  /** Assigned by IndexedDB. */
+  id?: number;
+  /** When it happened (ms epoch). For motion: when recording started. */
+  t: number;
+  kind: LogKind;
+  text: string;
+}
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -54,8 +68,14 @@ export function openDb(): Promise<IDBDatabase> {
       const db = r.result;
       if (!db.objectStoreNames.contains(CLIPS)) db.createObjectStore(CLIPS, { keyPath: 'id' });
       if (!db.objectStoreNames.contains(THUMBS)) db.createObjectStore(THUMBS);
+      if (!db.objectStoreNames.contains(EVENTS)) db.createObjectStore(EVENTS, { keyPath: 'id', autoIncrement: true });
     };
-    r.onsuccess = () => resolve(r.result);
+    r.onsuccess = () => {
+      // A newer version of the app opened in another tab wants to upgrade:
+      // step aside instead of blocking it.
+      r.result.onversionchange = () => r.result.close();
+      resolve(r.result);
+    };
     r.onerror = () => reject(r.error);
     r.onblocked = () => reject(new Error('Database upgrade blocked by another open MotionCam tab.'));
   });
@@ -99,4 +119,48 @@ export async function putThumb(id: string, jpeg: Blob): Promise<void> {
 export async function getThumb(id: string): Promise<Blob | undefined> {
   const tx = (await openDb()).transaction(THUMBS);
   return req(tx.objectStore(THUMBS).get(id) as IDBRequest<Blob | undefined>);
+}
+
+export async function addEvent(e: LogEntry): Promise<LogEntry> {
+  const tx = (await openDb()).transaction(EVENTS, 'readwrite');
+  const id = await req(tx.objectStore(EVENTS).add(e) as IDBRequest<number>);
+  await done(tx);
+  return { ...e, id };
+}
+
+/** Newest first, at most `limit`. */
+export async function recentEvents(limit: number): Promise<LogEntry[]> {
+  const tx = (await openDb()).transaction(EVENTS);
+  const out: LogEntry[] = [];
+  return new Promise((resolve, reject) => {
+    const cur = tx.objectStore(EVENTS).openCursor(null, 'prev');
+    cur.onsuccess = () => {
+      const c = cur.result;
+      if (!c || out.length >= limit) return resolve(out);
+      out.push(c.value as LogEntry);
+      c.continue();
+    };
+    cur.onerror = () => reject(cur.error);
+  });
+}
+
+/** Deletes all but the newest `keep` entries. */
+export async function trimEvents(keep: number): Promise<void> {
+  const tx = (await openDb()).transaction(EVENTS, 'readwrite');
+  const store = tx.objectStore(EVENTS);
+  let seen = 0;
+  const cur = store.openCursor(null, 'prev');
+  cur.onsuccess = () => {
+    const c = cur.result;
+    if (!c) return;
+    if (++seen > keep) c.delete();
+    c.continue();
+  };
+  return done(tx);
+}
+
+export async function clearEvents(): Promise<void> {
+  const tx = (await openDb()).transaction(EVENTS, 'readwrite');
+  tx.objectStore(EVENTS).clear();
+  return done(tx);
 }

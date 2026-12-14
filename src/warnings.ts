@@ -1,11 +1,17 @@
 // Derives status-bar warnings from app state. Pure — unit tested.
-// Battery/charger joins in Milestone 7.
 
 import type { CameraStatus } from './camera/camera';
 import { isArmed, type Machine } from './state';
 import type { WakeLockState } from './wakelock';
 
-export type WarningKind = 'camera' | 'wakelock' | 'motion' | 'storage' | 'error';
+export type WarningKind = 'camera' | 'wakelock' | 'motion' | 'storage' | 'power' | 'error';
+
+/** Battery state, when the browser reports it. */
+export interface PowerHealth {
+  charging: boolean;
+  /** 0..1 */
+  level: number;
+}
 
 /** The parts of the storage state that produce warnings. */
 export interface StorageHealth {
@@ -38,6 +44,7 @@ export function computeWarnings(
   wake: WakeLockState,
   mot?: MotionHealth,
   store?: StorageHealth,
+  pow?: PowerHealth,
 ): Warning[] {
   const out: Warning[] = [];
   const armed = isArmed(m.state);
@@ -67,6 +74,16 @@ export function computeWarnings(
       kind: 'wakelock',
       level: 'warn',
       text: 'This browser cannot keep the screen on. Set the screen timeout to the maximum.',
+    });
+  }
+
+  if (pow && !pow.charging) {
+    const pct = Math.round(pow.level * 100);
+    out.push({
+      kind: 'power',
+      // Low battery while armed means the camera is about to stop.
+      level: pow.level <= 0.2 ? 'error' : 'warn',
+      text: `Not charging — battery ${pct}%. Plug the phone into a charger.`,
     });
   }
 

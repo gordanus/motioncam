@@ -84,3 +84,20 @@ describe('computeWarnings: storage', () => {
     });
   });
 });
+
+describe('computeWarnings: power', () => {
+  it('nothing while charging', () => {
+    expect(computeWarnings(idle, off, wakeOff, undefined, undefined, { charging: true, level: 0.1 })).toEqual([]);
+  });
+  it('warns when unplugged, error when the battery is low', () => {
+    expect(computeWarnings(idle, off, wakeOff, undefined, undefined, { charging: false, level: 0.64 })[0]).toMatchObject({
+      kind: 'power',
+      level: 'warn',
+      text: 'Not charging — battery 64%. Plug the phone into a charger.',
+    });
+    expect(computeWarnings(idle, off, wakeOff, undefined, undefined, { charging: false, level: 0.15 })[0]).toMatchObject({
+      kind: 'power',
+      level: 'error',
+    });
+  });
+});

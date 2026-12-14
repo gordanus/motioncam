@@ -9,7 +9,9 @@ import { settings, updateSettings } from '../settings';
 import { armingEndsAt, recordingMime, recordingSince } from '../controller';
 import { isArmed } from '../state';
 import { wakeLock } from '../wakelock';
+import { blackScreen, enterBlackScreen } from './blackscreen';
 import { h, type Screen } from './dom';
+import { createZoneEditor } from './zone-editor';
 
 function fmtInfo(s: Extract<CameraStatus, { kind: 'live' }>): string {
   const { width, height, frameRate, label } = s.info;
@@ -32,13 +34,16 @@ export const liveScreen: Screen = (root) => {
   const video = h('video', { muted: true, playsInline: true, autoplay: true, disablePictureInPicture: true });
   const heatCanvas = h('canvas', { class: 'heat' });
   const overlay = h('div', { class: 'overlay' });
-  const preview = h('div', { class: 'preview' }, video, heatCanvas, overlay);
+  const countdown = h('div', { class: 'countdown', hidden: true });
+  const zoneEditor = createZoneEditor((editing) => preview.classList.toggle('editing-zones', editing));
+  const preview = h('div', { class: 'preview' }, video, heatCanvas, zoneEditor.canvas, countdown, overlay);
 
   // Size the box to the real stream aspect ratio (portrait phones often get
   // a rotated 720×1280 stream even though we asked for 1280×720).
   const fitAspect = () => {
     if (video.videoWidth && video.videoHeight) {
       preview.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+      zoneEditor.setAspect(video.videoWidth / video.videoHeight);
     }
   };
   video.addEventListener('loadedmetadata', fitAspect);
@@ -93,6 +98,7 @@ export const liveScreen: Screen = (root) => {
     meter,
     h('label', { class: 'row between' }, h('span', null, 'Sensitivity ', sensValue), sensSlider),
     h('label', { class: 'row check' }, overlayToggle, h('span', null, 'Show changed pixels on the preview')),
+    h('div', { class: 'row' }, zoneEditor.openButton),
   );
 
   const renderMotion = () => {
@@ -132,6 +138,7 @@ export const liveScreen: Screen = (root) => {
   const disarmBtn = h('button', { class: 'btn', onclick: () => dispatch({ type: 'DISARM' }) }, 'Disarm');
   const resetBtn = h('button', { class: 'btn', onclick: () => dispatch({ type: 'RESET' }) }, 'Reset');
   const camOffBtn = h('button', { class: 'btn secondary', onclick: stopCamera }, 'Stop camera');
+  const screenOffBtn = h('button', { class: 'btn secondary', onclick: () => enterBlackScreen(true) }, 'Black screen');
 
   // Dev-only shortcuts for testing on the desk.
   const sim = import.meta.env.DEV
@@ -188,6 +195,7 @@ export const liveScreen: Screen = (root) => {
   const renderArmStatus = () => {
     const m = machine.get();
     stateLabel.className = `arm-status ${m.state.toLowerCase()}`;
+    countdown.hidden = m.state !== 'ARMING';
     switch (m.state) {
       case 'IDLE':
       case 'DISARMED':
@@ -197,8 +205,9 @@ export const liveScreen: Screen = (root) => {
         break;
       case 'ARMING': {
         const end = armingEndsAt.get();
-        const left = end ? Math.ceil((end - Date.now()) / 1000) : 0;
-        stateLabel.textContent = `Arming in ${Math.max(0, left)} s — leave the room.`;
+        const left = Math.max(0, end ? Math.ceil((end - Date.now()) / 1000) : 0);
+        stateLabel.textContent = `Arming in ${left} s — leave the room.`;
+        countdown.textContent = String(left);
         break;
       }
       case 'MONITORING':
@@ -240,6 +249,7 @@ export const liveScreen: Screen = (root) => {
     disarmBtn.hidden = !armed;
     resetBtn.hidden = m.state !== 'ERROR';
     camOffBtn.hidden = armed || s.kind !== 'live';
+    screenOffBtn.hidden = !armed;
   };
 
   root.append(
@@ -248,7 +258,8 @@ export const liveScreen: Screen = (root) => {
       { class: 'screen' },
       preview,
       // Arm controls right under the preview, so arming never needs a scroll.
-      h('div', { class: 'row arm-controls' }, armBtn, disarmBtn, resetBtn, camOffBtn),
+      h('div', { class: 'row arm-controls' }, armBtn, disarmBtn, screenOffBtn, resetBtn, camOffBtn),
+      zoneEditor.toolbar,
       stateLabel,
       info,
       motionPanel,
@@ -273,6 +284,9 @@ export const liveScreen: Screen = (root) => {
     motion.subscribe(renderMotion),
     settings.subscribe(renderSettings),
     onHeat(drawHeat),
+    // Black screen covers the preview: stop drawing video frames meanwhile.
+    blackScreen.subscribe((on) => (on ? video.pause() : void video.play().catch(() => {}))),
+    zoneEditor.dispose,
   ];
   return () => {
     clearInterval(ticker);

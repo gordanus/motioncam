@@ -1,10 +1,14 @@
 import './ui/styles.css';
 import { initApp } from './app';
 import { initController } from './controller';
+import { initEventLog } from './log/eventlog';
+import { initPower } from './power';
 import { initLibrary } from './storage/library';
+import { mountBlackScreen } from './ui/blackscreen';
 import { clipsScreen } from './ui/clips';
 import type { Screen } from './ui/dom';
 import { liveScreen } from './ui/live';
+import { logScreen } from './ui/log';
 import { settingsScreen } from './ui/settings';
 import { mountStatus } from './ui/status';
 
@@ -12,6 +16,7 @@ import { mountStatus } from './ui/status';
 const routes: Record<string, Screen> = {
   live: liveScreen,
   clips: clipsScreen,
+  log: logScreen,
   settings: settingsScreen,
 };
 
@@ -37,8 +42,11 @@ function navigate(): void {
 (window as Window & { __motioncamBooted?: boolean }).__motioncamBooted = true;
 initApp();
 initController();
+initEventLog();
 void initLibrary();
+void initPower();
 mountStatus(document.getElementById('status')!);
+mountBlackScreen();
 window.addEventListener('hashchange', navigate);
 navigate();
 

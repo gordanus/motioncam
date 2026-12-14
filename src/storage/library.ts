@@ -14,6 +14,7 @@ import { settings } from '../settings';
 import { createStore } from '../store';
 import { allClips, deleteClipRecords, getThumb, putClip, putThumb, type ClipRecord } from './db';
 import { createClipFile, deleteClipFile, listClipFiles, opfsSupported, readClipFile, type FileWriter } from './opfs';
+import { logEvent } from './events';
 import { reconcile } from './reconcile';
 import { planRetention } from './retention';
 
@@ -150,7 +151,11 @@ export function applyRetention(): Promise<number> {
         console.warn('Retention: deleting clip failed', id, err);
       }
     }
-    if (deleted) console.info(`Retention deleted ${deleted} clip(s), ${Math.round(plan.freedBytes / 1024 ** 2)} MB`);
+    if (deleted) {
+      const mb = Math.round(plan.freedBytes / 1024 ** 2);
+      console.info(`Retention deleted ${deleted} clip(s), ${mb} MB`);
+      logEvent('cleanup', `Clean-up deleted ${deleted} old clip${deleted === 1 ? '' : 's'} (${mb} MB)`);
+    }
     const after = await refreshStorageInfo();
     if (after) storageInfo.set({ ...after, blockedByKept: plan.blockedByKept });
     return deleted;

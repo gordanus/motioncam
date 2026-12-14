@@ -1,6 +1,7 @@
 // Settings screen: recording timings and clip clean-up (retention).
 // Sensitivity lives on the Live screen next to the motion bar so it can be
-// tuned while watching. Milestone 8 adds resolution/fps, audio, camera choice.
+// tuned while watching; ignore zones are painted on the Live screen too.
+// Milestone 8 adds resolution/fps, audio, camera choice.
 import { recordingMime } from '../controller';
 import { limits, settings, updateSettings, type Settings } from '../settings';
 import { storageInfo } from '../storage/library';
@@ -42,6 +43,22 @@ function numberField(key: NumKey, label: string, unit: string, hint: string, ste
   );
 }
 
+type BoolKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
+
+function checkField(key: BoolKey, label: string, hint: string): HTMLElement {
+  const input = h('input', {
+    type: 'checkbox',
+    checked: settings.get()[key],
+    onchange: () => updateSettings({ [key]: input.checked } as Partial<Settings>),
+  });
+  return h(
+    'div',
+    { class: 'field' },
+    h('label', { class: 'row check' }, input, h('span', null, label)),
+    h('span', { class: 'muted small' }, hint),
+  );
+}
+
 export const settingsScreen: Screen = (root) => {
   const usage = h('p', { class: 'muted small' });
   const renderUsage = () => {
@@ -61,6 +78,12 @@ export const settingsScreen: Screen = (root) => {
       numberField('armDelaySec', 'Arming countdown', 's', 'Time to leave the room after tapping Arm'),
       numberField('noMotionStopSec', 'Stop recording after no motion for', 's', 'Shorter = smaller clips, but may split one visit into several'),
       numberField('maxClipMin', 'Maximum clip length', 'min', 'Longer recordings continue in a new file', 0.5),
+      h('h3', null, 'Black screen'),
+      checkField(
+        'blackScreenWhenArmed',
+        'Turn the screen black while armed',
+        'When watching starts, and after a minute untouched. The camera keeps working; tap the screen to get the controls back. On OLED screens black uses almost no power.',
+      ),
       h('h3', null, 'Automatic clean-up'),
       h(
         'p',

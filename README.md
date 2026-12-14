@@ -10,8 +10,9 @@ Turns a spare Android phone into a motion-triggered security camera. It watches 
 - Milestone 4 (record on motion): arming countdown, MediaRecorder (MP4/H.264 preferred, WebM fallback), start after 3 consecutive motion checks, stop after N s without motion, max clip length with automatic continuation.
 - Milestone 5 (storage): clips are written to OPFS while recording (in place, from a worker, so a crash loses at most ~1 s) with metadata and a thumbnail in IndexedDB; clip list with in-app playback, download and delete; on startup, clips cut off by a crash are kept and marked "interrupted".
 - Milestone 6 (export & retention): Share (Android share sheet: Viber, WhatsApp, Drive, ...) and Download; ★ Keep flag; automatic clean-up (unit tested) deleting the oldest non-kept clips past a size limit (default 4 GB, kept clips don't count) or age limit (default 30 days), and always keeping 500 MB of phone storage free; persistent-storage request; storage usage and low-storage warnings.
+- Milestone 7 (arming UX): big countdown on the preview; black-screen mode (dim drifting clock + status dot, automatic after the countdown and after a minute untouched, tap to wake; Chrome can't dim the backlight, so on LCD phones lower brightness by hand); ignore-zone painting on the preview (saved across restarts); event log tab (arming, motion events with length, camera drop-outs, charger, clean-up); charger-unplugged / low-battery warnings.
 
-Arming UX (black screen, ignore-zone painting, event log, battery warnings) and polish come in later milestones (see `CLAUDE.md`).
+Polish (resolution/fps, audio toggle, camera choice, tuning defaults) comes in Milestone 8 (see `CLAUDE.md`).
 
 ### Tuning motion sensitivity
 

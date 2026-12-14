@@ -7,7 +7,7 @@ import { settings } from '../settings';
 import { createStore } from '../store';
 import { sensitivityToParams } from './detector';
 import type { FromWorker, ToWorker } from './protocol';
-import { createZoneGrid, type ZoneGrid } from './zones';
+import { decodeZones, encodeZones, type ZoneGrid } from './zones';
 
 /** ~5 checks per second, per the design: plenty to catch a person walking. */
 export const CHECK_INTERVAL_MS = 200;
@@ -54,7 +54,26 @@ export function onHeat(fn: HeatListener): () => void {
 let worker: Worker | null = null;
 let feeding: { stream: MediaStream; track: MediaStreamTrack } | null = null;
 let lastResultAt = 0;
-let zones: ZoneGrid = createZoneGrid();
+
+// Ignore zones: painted on the Live screen, saved in localStorage, sent to
+// the worker whenever they change.
+const ZONES_KEY = 'motioncam.zones.v1';
+function loadZones(): ZoneGrid {
+  try {
+    return decodeZones(localStorage.getItem(ZONES_KEY));
+  } catch {
+    return decodeZones(null);
+  }
+}
+export const ignoreZones = createStore<ZoneGrid>(loadZones());
+ignoreZones.subscribe((z) => {
+  send({ type: 'zones', zones: z });
+  try {
+    localStorage.setItem(ZONES_KEY, encodeZones(z));
+  } catch {
+    /* not persisted */
+  }
+});
 
 function send(msg: ToWorker, transfer: Transferable[] = []): void {
   worker?.postMessage(msg, transfer);
@@ -71,8 +90,7 @@ function sendOverlayFlag(): void {
 }
 
 export function setZones(z: ZoneGrid): void {
-  zones = z;
-  send({ type: 'zones', zones });
+  ignoreZones.set(z);
 }
 
 // MediaStreamTrackProcessor isn't in TypeScript's DOM lib (the spec exposes
@@ -151,7 +169,7 @@ export function initMotion(): void {
   worker.onerror = (e) => motion.set((m) => ({ ...m, status: 'error', message: `Motion worker crashed: ${e.message}` }));
   sendParams();
   sendOverlayFlag();
-  send({ type: 'zones', zones });
+  send({ type: 'zones', zones: ignoreZones.get() });
 
   settings.subscribe((s, prev) => {
     if (s.sensitivity !== prev.sensitivity) sendParams();

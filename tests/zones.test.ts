@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createZoneGrid, isEmpty, paintCircle, paintRect, rasterize } from '../src/motion/zones';
+import { countIgnored, createZoneGrid, decodeZones, encodeZones, isEmpty, paintCircle, paintRect, rasterize } from '../src/motion/zones';
 
 describe('zones', () => {
   it('an empty grid rasterizes to null (no mask work needed)', () => {
@@ -32,5 +32,26 @@ describe('zones', () => {
     const m = rasterize(g, 160, 120)!;
     expect(m[30 * 160 + 40]).toBe(1);
     expect(m[110 * 160 + 150]).toBe(0);
+  });
+});
+
+describe('encodeZones / decodeZones', () => {
+  it('round-trips a painted grid', () => {
+    const g = paintRect(paintCircle(createZoneGrid(), 0.3, 0.4, 0.12, 1), 0.7, 0, 1, 0.5);
+    const s = encodeZones(g);
+    expect(s.startsWith('32x24:')).toBe(true);
+    expect(s.length).toBe(6 + 192);
+    const back = decodeZones(s);
+    expect(Array.from(back.cells)).toEqual(Array.from(g.cells));
+    expect(countIgnored(back)).toBe(countIgnored(g));
+    expect(countIgnored(back)).toBeGreaterThan(0);
+  });
+
+  it('gives an empty grid for missing, malformed or differently sized data', () => {
+    for (const bad of [null, '', 'garbage', '16x12:' + '0'.repeat(48), '32x24:zz', '32x24:' + 'f'.repeat(10)]) {
+      const g = decodeZones(bad);
+      expect(g.cols).toBe(32);
+      expect(isEmpty(g)).toBe(true);
+    }
   });
 });

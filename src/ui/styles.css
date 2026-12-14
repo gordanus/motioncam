@@ -279,3 +279,85 @@ main { overflow-y: auto; }
 .clip.kept { border-color: #c9a227; }
 .btn.keep[aria-pressed='true'] { color: #ffd75e; border-color: #c9a227; }
 .screen h3 { margin: 0.75rem 0 0; font-size: 1.05rem; }
+.tabs { grid-template-columns: repeat(4, 1fr); }
+
+/* --- Milestone 7 ---------------------------------------------------------- */
+/* Ignore zones: grid canvas placed over the picture by zone-editor.ts. */
+.preview canvas.zones {
+  position: absolute;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.preview canvas.zones.editing {
+  pointer-events: auto;
+  touch-action: none; /* dragging paints instead of scrolling the page */
+  cursor: crosshair;
+  outline: 2px dashed rgb(60 140 255 / 0.8);
+  outline-offset: -2px;
+}
+.zone-toolbar[hidden] { display: none; }
+.zone-toolbar .btn[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+
+/* Big countdown number over the preview while arming. */
+.countdown {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 6rem;
+  font-weight: 700;
+  color: rgb(255 255 255 / 0.85);
+  text-shadow: 0 2px 12px #000;
+  background: rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+.countdown[hidden] { display: none; }
+
+/* Black screen: covers everything, including status and tab bars. */
+.blackscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #000;
+  display: grid;
+  place-items: center;
+  cursor: none;
+  user-select: none;
+}
+.blackscreen[hidden] { display: none; }
+.bs-content { text-align: center; transition: transform 2s ease; }
+.bs-clock { font-size: 4.5rem; font-weight: 200; color: #2b2b2b; font-variant-numeric: tabular-nums; }
+.bs-status { display: inline-flex; align-items: center; gap: 0.5rem; color: #2b2b2b; font-size: 0.9rem; margin-top: 0.25rem; }
+.bs-dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: #1d3a22; }
+.bs-dot.arming { background: #3d3212; }
+.bs-dot.recording { background: #5a1414; animation: bs-pulse 2s ease-in-out infinite; }
+@keyframes bs-pulse { 50% { opacity: 0.35; } }
+.bs-warn { margin-top: 1rem; max-width: 80vw; font-size: 0.85rem; color: #4a3a12; }
+.bs-warn.error { color: #5a1d1d; }
+body.blacked-out { overflow: hidden; }
+
+/* Event log */
+.log-list { display: flex; flex-direction: column; }
+.log-day { margin: 1rem 0 0.25rem; font-size: 0.85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.log-row {
+  display: grid;
+  grid-template-columns: auto 0.75rem 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.25rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.log-time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 3.2rem; }
+.log-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--line); }
+.log-row.motion .log-dot { background: var(--rec); }
+.log-row.armed .log-dot, .log-row.watching .log-dot { background: #3fbf6f; }
+.log-row.error .log-dot { background: var(--rec); }
+.log-row.error .log-text { color: #ffb0b0; }
+.log-row.camera .log-dot, .log-row.power .log-dot, .log-row.cleanup .log-dot { background: var(--warn); }
+.log-row.motion { cursor: pointer; }
+.row.between { justify-content: space-between; align-items: center; }

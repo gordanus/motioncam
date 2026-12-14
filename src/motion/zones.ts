@@ -4,7 +4,8 @@
 // Stored as a coarse grid in *normalized* picture coordinates (cols × rows
 // cells over the whole frame), independent of camera resolution and of the
 // detector's working size. The worker rasterizes it to a per-pixel mask at
-// whatever size it is analyzing. Painting UI arrives in Milestone 7.
+// whatever size it is analyzing. Painted on the Live screen (ui/zone-editor.ts)
+// and saved with encodeZones() in localStorage.
 
 export interface ZoneGrid {
   cols: number;
@@ -74,4 +75,41 @@ export function rasterize(g: ZoneGrid, width: number, height: number): Uint8Arra
     }
   }
   return mask;
+}
+
+/** Number of ignored cells (for "x % of the picture ignored"). */
+export function countIgnored(g: ZoneGrid): number {
+  let n = 0;
+  for (const c of g.cells) n += c;
+  return n;
+}
+
+/**
+ * Compact text form for localStorage: "32x24:" + one hex digit per 4 cells.
+ * 768 cells → 192 characters.
+ */
+export function encodeZones(g: ZoneGrid): string {
+  let hex = '';
+  for (let i = 0; i < g.cells.length; i += 4) {
+    let nib = 0;
+    for (let b = 0; b < 4; b++) nib |= (g.cells[i + b] ? 1 : 0) << (3 - b);
+    hex += nib.toString(16);
+  }
+  return `${g.cols}x${g.rows}:${hex}`;
+}
+
+/**
+ * Parses encodeZones() output. Anything malformed, or saved with a different
+ * grid size, gives an empty grid of the current size — never a crash at startup.
+ */
+export function decodeZones(s: string | null | undefined, cols = ZONE_COLS, rows = ZONE_ROWS): ZoneGrid {
+  const g = createZoneGrid(cols, rows);
+  const m = /^(\d+)x(\d+):([0-9a-f]*)$/.exec(s ?? '');
+  if (!m || Number(m[1]) !== cols || Number(m[2]) !== rows || m[3]!.length !== Math.ceil((cols * rows) / 4)) return g;
+  const hex = m[3]!;
+  for (let i = 0; i < g.cells.length; i++) {
+    const nib = parseInt(hex[i >> 2]!, 16);
+    g.cells[i] = (nib >> (3 - (i & 3))) & 1;
+  }
+  return g;
 }
