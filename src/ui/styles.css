@@ -1,0 +1,246 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0d10;
+  --panel: #161a20;
+  --line: #262c35;
+  --text: #e7eaee;
+  --muted: #8a94a3;
+  --accent: #3fa7ff;
+  --rec: #ff3b3b;
+  --warn: #ffb020;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 16px;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.status {
+  padding: calc(env(safe-area-inset-top) + 0.6rem) 1rem 0.6rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.warnings { display: flex; flex-direction: column; gap: 0.4rem; }
+.warnings:not(:empty) { margin-top: 0.6rem; }
+.warning {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 0;
+}
+.warning.warn { background: #3a2f10; color: var(--warn); }
+.warning.error { background: #4a1414; color: #ffd0d0; }
+.brand { font-weight: 600; letter-spacing: 0.02em; }
+
+.badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--muted);
+}
+.badge[data-state='ARMING'] { background: #3a2f10; color: var(--warn); }
+.badge[data-state='MONITORING'] { background: #10283a; color: var(--accent); }
+.badge[data-state='RECORDING'] { background: #3a1010; color: var(--rec); }
+.badge[data-state='ERROR'] { background: var(--rec); color: #fff; }
+
+main { overflow-y: auto; }
+
+.screen { padding: 1rem; display: flex; flex-direction: column; gap: 1rem; }
+.screen h2 { margin: 0; }
+
+.preview {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  max-height: 65vh;
+  margin: 0 auto;
+  width: 100%;
+  background: #000;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  overflow: hidden;
+}
+.preview video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.preview canvas.heat {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* Same letterboxing as the <video>, so pixels line up when the box is
+     height-limited and the picture doesn't fill its width. */
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.preview canvas.heat[hidden] { display: none; }
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+.row.between { justify-content: space-between; align-items: center; }
+.row.check { align-items: center; gap: 0.6rem; }
+.row.check input { width: 1.3rem; height: 1.3rem; }
+.panel input[type='range'] { flex: 1; max-width: 60%; height: 2rem; }
+
+.meter {
+  position: relative;
+  height: 0.9rem;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.meter-fill {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 150ms linear;
+}
+.meter.hot .meter-fill { background: var(--rec); }
+.meter-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  background: var(--text);
+  opacity: 0.7;
+}
+
+.arm-status { margin: 0; font-weight: 600; color: var(--muted); }
+.arm-status.arming { color: var(--warn); }
+.arm-status.monitoring { color: var(--accent); }
+.arm-status.recording { color: var(--rec); }
+.arm-status.error { color: #ffb0b0; }
+
+.screen-list { display: flex; flex-direction: column; gap: 0.75rem; }
+.clip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+.clip video { width: 100%; max-height: 50vh; background: #000; border-radius: 0.5rem; }
+.clip .btn { min-height: 2.5rem; padding: 0 1rem; text-decoration: none; display: inline-flex; align-items: center; }
+.field { display: flex; flex-direction: column; gap: 0.35rem; }
+.field input[type='number'] {
+  font: inherit;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  max-width: 8rem;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1rem;
+  text-align: center;
+  color: var(--muted);
+  background: rgb(0 0 0 / 0.6);
+}
+.overlay[hidden] { display: none; }
+.overlay-tap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 0;
+  background: rgb(60 10 10 / 0.75);
+  color: #fff;
+  font: inherit;
+  font-size: 1.1rem;
+}
+.error-text { color: #ffb0b0; margin: 0; max-width: 32rem; }
+.small { font-size: 0.8rem; }
+
+.row { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+
+.btn {
+  min-height: 3rem;
+  padding: 0 1.5rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #001424; }
+.btn.small { min-height: 2.25rem; padding: 0 0.75rem; font-size: 0.8rem; font-weight: 500; }
+.btn:active { filter: brightness(1.2); }
+.btn[hidden] { display: none; }
+
+.sim { border-top: 1px dashed var(--line); padding-top: 0.75rem; }
+
+.muted { color: var(--muted); margin: 0; }
+
+.notice {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-left: 3px solid var(--warn);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tabs a {
+  padding: 1rem 0;
+  text-align: center;
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 600;
+}
+.tabs a[aria-current] { color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }

@@ -1,0 +1,55 @@
+# MotionCam
+
+Turns a spare Android phone into a motion-triggered security camera. It watches the camera, records when something moves, and keeps the clips **on the phone, inside the browser's storage**. No server, no cloud, no account; works offline after the first load.
+
+## Status
+
+- Milestone 1 (skeleton): app shell, navigation, state-machine stub, installable PWA with offline shell.
+- Milestone 2 (camera live): back-camera preview, screen wake lock, auto-resume after the app was backgrounded, "camera stopped — tap to resume" fallback, status-bar warnings.
+
+- Milestone 3 (motion detection): frame differencing in a Web Worker (~5 checks/s on a 160 px frame), brightness normalization, ignore-zone support in the detector, live motion-level bar, sensitivity slider, red changed-pixel overlay.
+
+- Milestone 4 (record on motion): arming countdown, MediaRecorder (MP4/H.264 preferred, WebM fallback), start after 3 consecutive motion checks, stop after N s without motion, max clip length with automatic continuation. **Clips are held in memory only until Milestone 5** — download any you want to keep.
+
+Storage, export and the remaining UX come in later milestones (see `CLAUDE.md`).
+
+### Tuning motion sensitivity
+
+On the Live screen the **Motion level** bar is log-scaled around the trigger line (the white mark in the middle): left edge = 1/10 of the trigger, right edge = 10×. The bar turns red when a check counts as motion. Aim for a sensitivity where the empty room stays well left of the mark and a person walking across the far side of the room crosses it. Sensitivity 1 = needs ~3 % of the picture to change, 10 = ~0.2 %.
+
+## Commands
+
+| Task | Command |
+|---|---|
+| Install deps | `npm install` |
+| Dev server | `npm run dev` |
+| Build | `npm run build` |
+| Preview prod build | `npm run preview` |
+| Unit tests | `npm run test` |
+| Type check | `npm run typecheck` |
+| Regenerate icons | `npm run icons` |
+
+The service worker is only registered in production builds. To test install/offline, use `npm run build` then `npm run preview`.
+
+## Testing on the phone
+
+1. On the phone: enable Developer options → USB debugging. Connect over USB.
+2. On the laptop, open `chrome://inspect` in desktop Chrome, click **Port forwarding**, add `5173 → localhost:5173` (dev) and/or `4173 → localhost:4173` (preview), enable it.
+3. On the phone, open `http://localhost:5173` (or `4173`). `localhost` counts as a secure context, so camera APIs work without HTTPS certificates.
+4. Use the **inspect** link in `chrome://inspect` to see the phone's console.
+
+For everyday use, deploy `dist/` to a free HTTPS static host (GitHub Pages, Cloudflare Pages, Azure Static Web Apps) and install it from Chrome's menu → *Install app*.
+
+## Known limitations
+
+- **Screen must stay on and the app in the foreground.** Browsers stop camera capture when the screen locks or the tab goes to the background. The app holds a wake lock and offers a black-screen mode instead. True screen-off recording would need a native Android app with a foreground service — out of scope.
+- **Android / Chrome only.** iOS Safari's PWA camera handling is unreliable (camera freezes when backgrounded); not supported.
+- **No pre-roll in v1.** Recording starts when motion is detected, so the ~1 s before it is not captured.
+
+## Where recordings live
+
+Clips are stored in the browser's private storage on this phone (Origin Private File System + IndexedDB). **Clearing the site's data or uninstalling the app deletes them.** Use Share or Download on a clip to keep a copy elsewhere.
+
+## Privacy
+
+Point the camera only at your own space and keep audio off (the default). Recording people who haven't been told, or shared/public areas, can conflict with Serbia's personal-data-protection rules. Recordings stay on this phone unless you export them.

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0d10" />
+    <meta name="description" content="Local motion-triggered security camera. Recordings stay on this phone." />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon-192.png" type="image/png" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <title>MotionCam</title>
+  </head>
+  <body>
+    <header id="status" class="status"></header>
+    <main id="screen"></main>
+    <nav class="tabs">
+      <a href="#/live" data-route="live">Live</a>
+      <a href="#/clips" data-route="clips">Clips</a>
+      <a href="#/settings" data-route="settings">Settings</a>
+    </nav>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

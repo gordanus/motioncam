@@ -1,0 +1,19 @@
+{
+  // Worker code (service worker + motion worker) runs in a worker global
+  // scope, not a Window, so it's type-checked with the WebWorker lib.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "WebWorker"],
+    "types": [],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "files": ["src/pwa/sw.ts", "src/motion/worker.ts"]
+}
