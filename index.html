@@ -19,5 +19,38 @@
       <a href="#/settings" data-route="settings">Settings</a>
     </nav>
     <script type="module" src="./src/main.ts"></script>
+    <script>
+      // Safety net, inline on purpose: it must work even if the app's script
+      // or stylesheet failed to load (e.g. a stale offline copy after an
+      // update). If the app hasn't started shortly after load, offer to clear
+      // the offline copy and reload. Recordings are not affected.
+      window.addEventListener('load', function () {
+        setTimeout(function () {
+          if (window.__motioncamBooted) return;
+          var box = document.createElement('div');
+          box.setAttribute('style', 'position:fixed;inset:auto 1rem 5rem;padding:1rem;border-radius:.75rem;background:#4a1414;color:#fff;font:16px system-ui,sans-serif;z-index:9');
+          box.innerHTML = '<p style="margin:0 0 .75rem">MotionCam did not start (probably an interrupted update).</p>';
+          var btn = document.createElement('button');
+          btn.textContent = 'Repair & reload';
+          btn.setAttribute('style', 'font:inherit;padding:.75rem 1.25rem;border:0;border-radius:.5rem;background:#3fa7ff;color:#001424');
+          btn.onclick = function () {
+            var jobs = [];
+            if ('serviceWorker' in navigator) {
+              jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+                return Promise.all(rs.map(function (r) { return r.unregister(); }));
+              }));
+            }
+            if (window.caches) {
+              jobs.push(caches.keys().then(function (ks) {
+                return Promise.all(ks.filter(function (k) { return k.indexOf('motioncam-') === 0; }).map(function (k) { return caches.delete(k); }));
+              }));
+            }
+            Promise.all(jobs).then(function () { location.reload(); }, function () { location.reload(); });
+          };
+          box.appendChild(btn);
+          document.body.appendChild(box);
+        }, 4000);
+      });
+    </script>
   </body>
 </html>

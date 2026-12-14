@@ -32,6 +32,8 @@ function navigate(): void {
   }
 }
 
+// Tells the inline safety net in index.html that the app started.
+(window as Window & { __motioncamBooted?: boolean }).__motioncamBooted = true;
 initApp();
 initController();
 mountStatus(document.getElementById('status')!);

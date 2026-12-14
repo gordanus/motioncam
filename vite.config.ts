@@ -69,7 +69,9 @@ export default defineConfig({
   // to IPv6 ::1 only, but Chrome's USB port forwarding (chrome://inspect)
   // connects to 127.0.0.1 — so the phone got "This site can't be reached".
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
-  preview: { host: '127.0.0.1', port: 4173, strictPort: true },
+  // Preview mimics GitHub Pages' caching (max-age=600) so service-worker
+  // update problems show up locally, not only after a deploy.
+  preview: { host: '127.0.0.1', port: 4173, strictPort: true, headers: { 'Cache-Control': 'max-age=600' } },
   define: {
     __APP_VERSION__: JSON.stringify(
       (JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8')) as { version: string }).version,
