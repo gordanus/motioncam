@@ -103,6 +103,7 @@ Put the diff math in `detector.ts` as a pure function (frame in, motion-score ou
 - Start `MediaRecorder` on the live stream when RECORDING begins; `stop()` after the no-motion timeout.
 - **Max clip length** (e.g. 5 min): if exceeded, finalize and immediately start a new clip, so files stay manageable.
 - On `dataavailable`, write the blob to **OPFS**; write a metadata row to IndexedDB with start time, duration, byte size, and a **thumbnail** (grab one frame to a canvas → JPEG blob).
+  - **Built (after v2, done and confirmed on the phone):** the thumbnail is picked by the motion worker (`thumb-start` message, `captureMotionThumbnail` in `motion.ts`): the frame with the highest motion score in the first ~3 s of the clip, 320 px JPEG, with the moving area outlined in amber. The area comes from `motionBox()` in `detector.ts` (unit tested): changed pixels grouped into 10 px cells, a cell counts at ≥ 20 % changed (drops sensor noise), ignore zones excluded, padded by one cell; no outline if the box covers ≥ 90 % of the frame. Fallback: the old plain grab 1 s in (`recorder/thumbnail.ts`) when motion detection isn't running.
 - Pick mime once at startup via `isTypeSupported()`: try `video/mp4;codecs=avc1,mp4a.40.2` (or video-only avc1), else `video/webm;codecs=h264`, else `video/webm;codecs=vp9`/`vp8`. Store which was used so playback/export label the file correctly.
 - **v1: no pre-roll** (recording starts at motion, loses the ~1 s before). Still the behaviour of the MediaRecorder fallback path.
 - **v2 pre-roll** (optional, harder): keep a rolling buffer so the seconds before motion are saved too. Approaches, pick when you get there: (a) run a second "segment" recorder restarting every few seconds and prepend the last finished segment, or (b) WebCodecs encode into a keyframe ring buffer and mux with an MP4 muxer library. Don't build this in v1.
@@ -166,8 +167,9 @@ First session: confirm OS/shell, Node version, that `npm` works, and the phone m
 7. **Arming UX** — countdown, black-screen mode, ignore-zone painting, event log, status/warnings.
 8. **Polish** — settings persistence, front/back toggle, tuning defaults against a real room.
 9. **v2 Pre-roll** — WebCodecs ring buffer + Mediabunny MP4, setting 0–10 s (default 3), MediaRecorder fallback. *Done when:* a clip starts ~3 s before the person enters the frame.
+10. **Better thumbnails** — frame with the most motion, moving area outlined. *Done when:* a walk-past clip's thumbnail shows the person boxed, not an empty room.
 
-**Status:** milestones 1–8 (v1) and 9 (v2 pre-roll) are done and tested on the owner's phone. Remaining ideas are in "Out of scope" and need a server or a native app.
+**Status:** milestones 1–8 (v1), 9 (v2 pre-roll) and 10 (better thumbnails) are done and tested on the owner's phone. Remaining ideas are in "Out of scope" and need a server or a native app.
 
 ## Working agreements for Claude Code
 
