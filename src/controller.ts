@@ -8,11 +8,12 @@ import { dispatch, machine } from './app';
 import { camera } from './camera/camera';
 import { createGate } from './motion/gate';
 import { motion } from './motion/motion';
-import { memorySink } from './recorder/clips';
 import { pickMime, type MimeChoice } from './recorder/mime';
 import { ClipRecorder, defaultRecorderOptions } from './recorder/recorder';
+import { captureThumbnail } from './recorder/thumbnail';
 import { settings } from './settings';
 import { isArmed } from './state';
+import { opfsSink, saveThumbnail, storageError } from './storage/library';
 import { createStore } from './store';
 
 /** Epoch ms when the arming countdown ends (null when not arming). */
@@ -25,6 +26,19 @@ export const recordingSince = createStore<number | null>(null);
 export let recordingMime: MimeChoice | null = null;
 
 const START_CHECKS = 3;
+/** The thumbnail is taken this long into a clip, when the subject is in view. */
+const THUMB_DELAY_MS = 1000;
+
+/** Saves a thumbnail for clip `id` a moment after it started. */
+function scheduleThumbnail(id: string | null): void {
+  if (!id) return;
+  setTimeout(async () => {
+    const cam = camera.get();
+    if (cam.kind !== 'live') return;
+    const jpeg = await captureThumbnail(cam.stream);
+    if (jpeg) await saveThumbnail(id, jpeg).catch((err) => console.warn('Saving thumbnail failed', err));
+  }, THUMB_DELAY_MS);
+}
 
 export function initController(): void {
   recordingMime =
@@ -34,7 +48,7 @@ export function initController(): void {
   const s0 = settings.get();
   const gate = createGate({ startChecks: START_CHECKS, stopAfterMs: s0.noMotionStopSec * 1000 });
   const recorder = recordingMime
-    ? new ClipRecorder(recordingMime, memorySink, { ...defaultRecorderOptions, maxClipMs: s0.maxClipMin * 60_000 })
+    ? new ClipRecorder(recordingMime, opfsSink, { ...defaultRecorderOptions, maxClipMs: s0.maxClipMin * 60_000 })
     : null;
 
   settings.subscribe((s) => {
@@ -49,7 +63,14 @@ export function initController(): void {
       gate.reset();
       dispatch({ type: 'MOTION_END' });
     };
+    recorder.onRollover = scheduleThumbnail;
   }
+
+  // Storage failure (full disk, OPFS error) while armed → loud ERROR state;
+  // leaving the armed state (below) finalizes the clip with what was saved.
+  storageError.subscribe((err) => {
+    if (err && isArmed(machine.get().state)) dispatch({ type: 'FAIL', reason: err.message });
+  });
 
   // --- Arming countdown ----------------------------------------------------
   let countdown: ReturnType<typeof setTimeout> | null = null;
@@ -65,6 +86,9 @@ export function initController(): void {
     }
 
     if (m.state === 'MONITORING' && prev.state === 'ARMING') gate.reset();
+    // Reset after an error: forget the storage failure so arming is retried
+    // (if the disk is still full, the next clip reports it again).
+    if (prev.state === 'ERROR' && m.state !== 'ERROR') storageError.set(null);
     if (m.state === 'RECORDING' && prev.state !== 'RECORDING') recordingSince.set(Date.now());
     if (m.state !== 'RECORDING' && prev.state === 'RECORDING') recordingSince.set(null);
 
@@ -89,7 +113,7 @@ export function initController(): void {
       const cam = camera.get();
       if (recorder && cam.kind === 'live') {
         dispatch({ type: 'MOTION_START' });
-        recorder.start(cam.stream);
+        scheduleThumbnail(recorder.start(cam.stream));
       }
     } else if (ev === 'stop' && state === 'RECORDING') {
       void recorder?.stop('motion-ended');

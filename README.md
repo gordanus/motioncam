@@ -6,12 +6,11 @@ Turns a spare Android phone into a motion-triggered security camera. It watches 
 
 - Milestone 1 (skeleton): app shell, navigation, state-machine stub, installable PWA with offline shell.
 - Milestone 2 (camera live): back-camera preview, screen wake lock, auto-resume after the app was backgrounded, "camera stopped — tap to resume" fallback, status-bar warnings.
-
 - Milestone 3 (motion detection): frame differencing in a Web Worker (~5 checks/s on a 160 px frame), brightness normalization, ignore-zone support in the detector, live motion-level bar, sensitivity slider, red changed-pixel overlay.
+- Milestone 4 (record on motion): arming countdown, MediaRecorder (MP4/H.264 preferred, WebM fallback), start after 3 consecutive motion checks, stop after N s without motion, max clip length with automatic continuation.
+- Milestone 5 (storage): clips are written to OPFS while recording (in place, from a worker, so a crash loses at most ~1 s) with metadata and a thumbnail in IndexedDB; clip list with in-app playback, download and delete; on startup, clips cut off by a crash are kept and marked "interrupted".
 
-- Milestone 4 (record on motion): arming countdown, MediaRecorder (MP4/H.264 preferred, WebM fallback), start after 3 consecutive motion checks, stop after N s without motion, max clip length with automatic continuation. **Clips are held in memory only until Milestone 5** — download any you want to keep.
-
-Storage, export and the remaining UX come in later milestones (see `CLAUDE.md`).
+Sharing, retention and the remaining UX come in later milestones (see `CLAUDE.md`).
 
 ### Tuning motion sensitivity
 

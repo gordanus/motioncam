@@ -1,6 +1,7 @@
 import './ui/styles.css';
 import { initApp } from './app';
 import { initController } from './controller';
+import { initLibrary } from './storage/library';
 import { clipsScreen } from './ui/clips';
 import type { Screen } from './ui/dom';
 import { liveScreen } from './ui/live';
@@ -36,6 +37,7 @@ function navigate(): void {
 (window as Window & { __motioncamBooted?: boolean }).__motioncamBooted = true;
 initApp();
 initController();
+void initLibrary();
 mountStatus(document.getElementById('status')!);
 window.addEventListener('hashchange', navigate);
 navigate();

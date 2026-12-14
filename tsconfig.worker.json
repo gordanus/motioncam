@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "files": ["src/pwa/sw.ts", "src/motion/worker.ts"]
+  "files": ["src/pwa/sw.ts", "src/motion/worker.ts", "src/storage/writer-worker.ts"]
 }

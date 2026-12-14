@@ -66,6 +66,8 @@ export class ClipRecorder {
   onClip: (meta: ClipMeta) => void = () => {};
   /** Called when a clip ended without us asking (camera died, encoder error). */
   onUnexpectedStop: (reason: StopReason) => void = () => {};
+  /** Called with the new clip's id when max length rolls into a new file. */
+  onRollover: (id: string | null) => void = () => {};
 
   constructor(
     private mime: MimeChoice,
@@ -81,8 +83,9 @@ export class ClipRecorder {
     this.opts = { ...this.opts, ...o };
   }
 
-  start(stream: MediaStream): void {
-    if (this.active) return;
+  /** Starts a new clip; returns its id (null if one is already running). */
+  start(stream: MediaStream): string | null {
+    if (this.active) return null;
     const id = crypto.randomUUID();
     const startedAt = Date.now();
     const sink = this.sinkFactory(id, startedAt, this.mime);
@@ -133,6 +136,7 @@ export class ClipRecorder {
     };
 
     rec.start(this.opts.timesliceMs);
+    return id;
   }
 
   /** Finish the current clip. Resolves with its metadata once saved. */
@@ -152,6 +156,6 @@ export class ClipRecorder {
     void this.stop('max-length');
     // The old recorder releases the stream synchronously on stop(), so the
     // new one can start right away; the gap is a few frames at most.
-    if (stream.getVideoTracks().some((t) => t.readyState === 'live')) this.start(stream);
+    if (stream.getVideoTracks().some((t) => t.readyState === 'live')) this.onRollover(this.start(stream));
   }
 }
