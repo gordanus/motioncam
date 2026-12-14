@@ -104,9 +104,11 @@ Put the diff math in `detector.ts` as a pure function (frame in, motion-score ou
 - **Max clip length** (e.g. 5 min): if exceeded, finalize and immediately start a new clip, so files stay manageable.
 - On `dataavailable`, write the blob to **OPFS**; write a metadata row to IndexedDB with start time, duration, byte size, and a **thumbnail** (grab one frame to a canvas → JPEG blob).
 - Pick mime once at startup via `isTypeSupported()`: try `video/mp4;codecs=avc1,mp4a.40.2` (or video-only avc1), else `video/webm;codecs=h264`, else `video/webm;codecs=vp9`/`vp8`. Store which was used so playback/export label the file correctly.
-- **v1: no pre-roll** (recording starts at motion, loses the ~1 s before). Note it as a known limitation.
+- **v1: no pre-roll** (recording starts at motion, loses the ~1 s before). Still the behaviour of the MediaRecorder fallback path.
 - **v2 pre-roll** (optional, harder): keep a rolling buffer so the seconds before motion are saved too. Approaches, pick when you get there: (a) run a second "segment" recorder restarting every few seconds and prepend the last finished segment, or (b) WebCodecs encode into a keyframe ring buffer and mux with an MP4 muxer library. Don't build this in v1.
-  - **Built (v2):** approach (b). `src/recorder/encoder-worker.ts` encodes with WebCodecs into `preroll.ts` ring buffers and muxes fragmented MP4 with **Mediabunny** (dependency approved by the owner); `webcodecs-recorder.ts` feeds the existing OPFS sink. MediaRecorder (`recorder.ts`) remains the fallback.
+  - **Built (v2, done and confirmed on the phone):** approach (b). `src/recorder/encoder-worker.ts` encodes with WebCodecs (H.264, keyframe every 1 s; audio AAC at 128 kbit/s, else AAC default bitrate, else Opus — some platform AAC encoders reject 64 kbit/s) into `preroll.ts` ring buffers (unit tested) and muxes fragmented MP4 with **Mediabunny** (pinned exact version; dependency approved by the owner). `webcodecs-recorder.ts` is the main-thread facade and feeds the existing `opfsSink`, so crash recovery, thumbnails and retention are shared. `StopReason` lives in `stop-reason.ts` so the worker build has no DOM/MediaRecorder types.
+  - Setting `preRollSec` (default 3, 0 = off, max 10). The controller uses the WebCodecs path when it is supported and pre-roll > 0, otherwise MediaRecorder (`recorder.ts`). The encoder is attached only while MONITORING/RECORDING with a live camera.
+  - Clip records carry optional `preRollMs` (shown on clip cards). Max-length rollover reopens the next clip from the latest keyframe (no gap); camera loss mid-clip saves the clip and returns to MONITORING.
 
 ## Storage & retention
 
@@ -163,6 +165,9 @@ First session: confirm OS/shell, Node version, that `npm` works, and the phone m
 6. **Export & retention** — share + download, `persist()`, retention cleanup (unit-tested), storage usage display, "keep" flag.
 7. **Arming UX** — countdown, black-screen mode, ignore-zone painting, event log, status/warnings.
 8. **Polish** — settings persistence, front/back toggle, tuning defaults against a real room.
+9. **v2 Pre-roll** — WebCodecs ring buffer + Mediabunny MP4, setting 0–10 s (default 3), MediaRecorder fallback. *Done when:* a clip starts ~3 s before the person enters the frame.
+
+**Status:** milestones 1–8 (v1) and 9 (v2 pre-roll) are done and tested on the owner's phone. Remaining ideas are in "Out of scope" and need a server or a native app.
 
 ## Working agreements for Claude Code
 
