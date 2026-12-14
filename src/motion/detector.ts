@@ -157,14 +157,15 @@ function countConsidered(mask: Uint8Array | null | undefined, n: number): number
 
 export const MIN_SENSITIVITY = 1;
 export const MAX_SENSITIVITY = 10;
-export const DEFAULT_SENSITIVITY = 5;
+// Default chosen by testing on the real phone in a real room (Milestone 8).
+export const DEFAULT_SENSITIVITY = 2;
 
 /**
  * Maps a 1–10 sensitivity (10 = most sensitive) to detector thresholds.
  * pixelThreshold goes linearly 40 → 15 gray levels; areaThreshold goes
  * geometrically 3 % → 0.2 % of the frame (geometric, because the useful range
  * spans an order of magnitude: a person across the room covers ~1 %, close up
- * 20 %+). Default 5 ≈ 29 levels / 0.9 %.
+ * 20 %+). Default 2 ≈ 37 levels / 2.2 %; 5 ≈ 29 levels / 0.9 %.
  */
 export function sensitivityToParams(sensitivity: number): DetectorParams {
   const s = Math.min(MAX_SENSITIVITY, Math.max(MIN_SENSITIVITY, sensitivity));

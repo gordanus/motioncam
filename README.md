@@ -17,7 +17,7 @@ All v1 milestones are done. Out of scope for v1 (see `CLAUDE.md`): remote notifi
 
 ### Tuning motion sensitivity
 
-On the Live screen the **Motion level** bar is log-scaled around the trigger line (the white mark in the middle): left edge = 1/10 of the trigger, right edge = 10×. The bar turns red when a check counts as motion. Aim for a sensitivity where the empty room stays well left of the mark and a person walking across the far side of the room crosses it. Sensitivity 1 = needs ~3 % of the picture to change, 10 = ~0.2 %.
+On the Live screen the **Motion level** bar is log-scaled around the trigger line (the white mark in the middle): left edge = 1/10 of the trigger, right edge = 10×. The bar turns red when a check counts as motion. Aim for a sensitivity where the empty room stays well left of the mark and a person walking across the far side of the room crosses it. Sensitivity 1 = needs ~3 % of the picture to change, 10 = ~0.2 %. The default is 2 (needs ~2.2 % of the picture to change), which worked well in testing on the real phone; raise it if small or distant movement is missed.
 
 ## Commands
 
