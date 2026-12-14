@@ -21,6 +21,8 @@ export interface Settings {
   noMotionStopSec: number;
   /** Split recordings into files of at most this length. */
   maxClipMin: number;
+  /** v2 pre-roll: each clip starts this many seconds before the motion. 0 = off. */
+  preRollSec: number;
   /** Retention: clips not marked Keep stay under this size (GB). Oldest go first. */
   maxStorageGB: number;
   /** Retention: delete clips older than this many days; 0 = keep until space runs out. */
@@ -43,6 +45,7 @@ export const defaultSettings: Settings = {
   armDelaySec: 15,
   noMotionStopSec: 10,
   maxClipMin: 5,
+  preRollSec: 3,
   maxStorageGB: 4,
   maxAgeDays: 30,
   blackScreenWhenArmed: true,
@@ -57,6 +60,7 @@ export const limits = {
   armDelaySec: { min: 10, max: 30 },
   noMotionStopSec: { min: 3, max: 60 },
   maxClipMin: { min: 0.5, max: 15 },
+  preRollSec: { min: 0, max: 10 },
   maxStorageGB: { min: 0.5, max: 200 },
   maxAgeDays: { min: 0, max: 365 },
 } as const;

@@ -16,5 +16,5 @@
     "noEmit": true
   },
   "include": ["src", "tests"],
-  "exclude": ["src/pwa/sw.ts", "src/motion/worker.ts", "src/storage/writer-worker.ts"]
+  "exclude": ["src/pwa/sw.ts", "src/motion/worker.ts", "src/storage/writer-worker.ts", "src/recorder/encoder-worker.ts"]
 }

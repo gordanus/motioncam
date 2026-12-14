@@ -14,7 +14,9 @@
 
 import type { MimeChoice } from './mime';
 
-export type StopReason = 'motion-ended' | 'max-length' | 'disarmed' | 'stream-ended' | 'error';
+import type { StopReason } from './stop-reason';
+
+export type { StopReason } from './stop-reason';
 
 export interface ClipMeta {
   id: string;
@@ -32,7 +34,8 @@ export interface ClipSink {
   finish(meta: ClipMeta): void | Promise<void>;
 }
 
-export type SinkFactory = (id: string, startedAt: number, mime: MimeChoice) => ClipSink;
+/** `extra.preRollMs`: the clip begins this long before the motion (v2 pre-roll). */
+export type SinkFactory = (id: string, startedAt: number, mime: MimeChoice, extra?: { preRollMs?: number }) => ClipSink;
 
 export interface RecorderOptions {
   maxClipMs: number;

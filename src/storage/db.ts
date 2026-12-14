@@ -25,6 +25,8 @@ export interface ClipRecord {
   reason?: StopReason;
   /** "Keep forever": never removed by retention (Milestone 6). */
   keep: boolean;
+  /** v2: the clip begins this many ms before the motion that triggered it. */
+  preRollMs?: number;
 }
 
 const DB_NAME = 'motioncam';

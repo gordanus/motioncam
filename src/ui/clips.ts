@@ -63,6 +63,7 @@ function download(file: File): void {
 
 function describe(c: ClipRecord): string {
   const parts = [fmtDuration(c.durationMs), fmtBytes(c.bytes), c.mime.ext.toUpperCase()];
+  if (c.preRollMs) parts.push(`${Math.round(c.preRollMs / 1000)} s before motion`);
   if (c.status === 'recording') parts.push('recording…');
   else if (c.status === 'interrupted') parts.push('interrupted — app closed while recording');
   else if (c.reason) parts.push(reasonText[c.reason]);

@@ -106,6 +106,7 @@ Put the diff math in `detector.ts` as a pure function (frame in, motion-score ou
 - Pick mime once at startup via `isTypeSupported()`: try `video/mp4;codecs=avc1,mp4a.40.2` (or video-only avc1), else `video/webm;codecs=h264`, else `video/webm;codecs=vp9`/`vp8`. Store which was used so playback/export label the file correctly.
 - **v1: no pre-roll** (recording starts at motion, loses the ~1 s before). Note it as a known limitation.
 - **v2 pre-roll** (optional, harder): keep a rolling buffer so the seconds before motion are saved too. Approaches, pick when you get there: (a) run a second "segment" recorder restarting every few seconds and prepend the last finished segment, or (b) WebCodecs encode into a keyframe ring buffer and mux with an MP4 muxer library. Don't build this in v1.
+  - **Built (v2):** approach (b). `src/recorder/encoder-worker.ts` encodes with WebCodecs into `preroll.ts` ring buffers and muxes fragmented MP4 with **Mediabunny** (dependency approved by the owner); `webcodecs-recorder.ts` feeds the existing OPFS sink. MediaRecorder (`recorder.ts`) remains the fallback.
 
 ## Storage & retention
 

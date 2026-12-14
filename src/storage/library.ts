@@ -168,10 +168,10 @@ export function applyRetention(): Promise<number> {
  * a failed write is reported via `storageError` and the clip is closed with
  * whatever made it to disk.
  */
-export function opfsSink(id: string, startedAt: number, mime: MimeChoice): ClipSink {
+export function opfsSink(id: string, startedAt: number, mime: MimeChoice, extra: { preRollMs?: number } = {}): ClipSink {
   const file = `${id}.${mime.ext}`;
   activeFiles.add(file);
-  let rec: ClipRecord = { id, file, startedAt, durationMs: 0, bytes: 0, mime, status: 'recording', keep: false };
+  let rec: ClipRecord = { id, file, startedAt, durationMs: 0, bytes: 0, mime, status: 'recording', keep: false, ...(extra.preRollMs ? { preRollMs: extra.preRollMs } : {}) };
   let writer: FileWriter | null = null;
   let failed = false;
   let lastProgress = 0; // first chunk updates the row right away

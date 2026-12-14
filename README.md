@@ -13,7 +13,9 @@ Turns a spare Android phone into a motion-triggered security camera. It watches 
 - Milestone 7 (arming UX): big countdown on the preview; black-screen mode (dim drifting clock + status dot, automatic after the countdown and after a minute untouched, tap to wake; Chrome can't dim the backlight, so on LCD phones lower brightness by hand); ignore-zone painting on the preview (saved across restarts); event log tab (arming, motion events with length, camera drop-outs, charger, clean-up); charger-unplugged / low-battery warnings.
 - Milestone 8 (polish): camera settings — back/front (also a quick switch on Live), 480p / 720p / 1080p with matching bitrates (≈ 9 / 19 / 38 MB per minute), 15 / 24 / 30 fps, optional sound (off by default; falls back to video-only if the microphone is refused) — locked while armed since they restart the camera; all settings validated on load (unit tested) so older saved settings upgrade cleanly; "Reset all settings".
 
-All v1 milestones are done. Out of scope for v1 (see `CLAUDE.md`): remote notifications, live remote viewing, cloud backup, native screen-off recording, iOS, pre-roll.
+All v1 milestones are done. Out of scope (see `CLAUDE.md`): remote notifications, live remote viewing, cloud backup, native screen-off recording, iOS.
+
+- v2 pre-roll: each clip also contains the seconds *before* the motion (default 3 s, Settings → "Include before motion", 0 = off). While armed, frames are encoded continuously with WebCodecs (H.264, keyframe every second) into an in-memory ring buffer; when motion starts, the buffer plus the live frames are written as one fragmented MP4 (AAC sound when on) by [Mediabunny](https://mediabunny.dev) in a worker and streamed to OPFS like before. Browsers without WebCodecs fall back to the v1 MediaRecorder path (no pre-roll). Costs a little extra CPU/heat while armed.
 
 ### Tuning motion sensitivity
 
@@ -46,7 +48,7 @@ For everyday use, deploy `dist/` to a free HTTPS static host (GitHub Pages, Clou
 
 - **Screen must stay on and the app in the foreground.** Browsers stop camera capture when the screen locks or the tab goes to the background. The app holds a wake lock and offers a black-screen mode instead. True screen-off recording would need a native Android app with a foreground service — out of scope.
 - **Android / Chrome only.** iOS Safari's PWA camera handling is unreliable (camera freezes when backgrounded); not supported.
-- **No pre-roll in v1.** Recording starts when motion is detected, so the ~1 s before it is not captured.
+- **Pre-roll needs WebCodecs** (current Chrome for Android has it). Without it, or with pre-roll set to 0, recording starts when motion is detected and the ~1 s before is lost. Right after arming or after the camera restarts, the buffer holds less than the full pre-roll.
 
 ## Where recordings live
 

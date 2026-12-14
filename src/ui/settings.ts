@@ -4,7 +4,8 @@
 // Everything is saved immediately (localStorage, see settings.ts).
 import { machine } from '../app';
 import { FRAME_RATES, mbPerMinute, RESOLUTIONS, type Resolution } from '../camera/describe';
-import { recordingMime } from '../controller';
+import { prerollSupported, recordingMime } from '../controller';
+import { prerollStatus } from '../recorder/webcodecs-recorder';
 import { isArmed } from '../state';
 import { limits, resetSettings, settings, updateSettings, type Settings } from '../settings';
 import { storageInfo } from '../storage/library';
@@ -138,8 +139,15 @@ export const settingsScreen: Screen = (root) => {
     const format = h('p', { class: 'muted small' });
     const renderFormat = () => {
       const s = settings.get();
+      const ps = prerollStatus.get();
+      const pre =
+        s.preRollSec === 0
+          ? 'pre-roll off'
+          : !prerollSupported || ps.kind === 'unsupported'
+            ? 'pre-roll unavailable in this browser'
+            : `${s.preRollSec} s pre-roll`;
       format.textContent = recordingMime
-        ? `Recording format: ${recordingMime.container === 'video/mp4' ? 'MP4 (H.264)' : 'WebM'}, ${s.resolution} at up to ${s.frameRate} fps, sound ${s.audio ? 'on' : 'off'}.`
+        ? `Recording format: ${recordingMime.container === 'video/mp4' ? 'MP4 (H.264)' : 'WebM'}, ${s.resolution} at up to ${s.frameRate} fps, sound ${s.audio ? 'on' : 'off'}, ${pre}.`
         : 'This browser cannot record video.';
     };
     renderFormat();
@@ -178,6 +186,14 @@ export const settingsScreen: Screen = (root) => {
         numberField('armDelaySec', 'Arming countdown', 's', 'Time to leave the room after tapping Arm'),
         numberField('noMotionStopSec', 'Stop recording after no motion for', 's', 'Shorter = smaller clips, but may split one visit into several'),
         numberField('maxClipMin', 'Maximum clip length', 'min', 'Longer recordings continue in a new file', 0.5),
+        numberField(
+          'preRollSec',
+          'Include before motion',
+          's',
+          prerollSupported
+            ? 'Each clip starts this long before the motion (0 = off). While armed the phone keeps encoding video, so it runs a little warmer'
+            : 'Not available in this browser — clips start at the motion',
+        ),
         format,
         h('h3', null, 'Black screen'),
         checkField(
@@ -204,6 +220,7 @@ export const settingsScreen: Screen = (root) => {
     unsubs.push(
       storageInfo.subscribe(renderUsage),
       machine.subscribe(renderLock),
+      prerollStatus.subscribe(renderFormat),
       settings.subscribe(() => {
         facing.update();
         res.update();
