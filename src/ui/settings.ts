@@ -9,6 +9,10 @@ type NumKey = keyof typeof limits;
 
 function numberField(key: NumKey, label: string, unit: string, hint: string, step = 1): HTMLElement {
   const { min, max } = limits[key];
+  const save = (v: number) => {
+    updateSettings({ [key]: v } as Partial<Settings>);
+    input.value = String(settings.get()[key]); // show the clamped value
+  };
   const input = h('input', {
     type: 'number',
     min,
@@ -16,16 +20,22 @@ function numberField(key: NumKey, label: string, unit: string, hint: string, ste
     step,
     inputMode: 'decimal',
     value: settings.get()[key],
-    onchange: () => {
-      updateSettings({ [key]: Number(input.value) } as Partial<Settings>);
-      input.value = String(settings.get()[key]); // show the clamped value
-    },
+    onchange: () => save(Number(input.value)),
   });
+  // −/+ buttons: easier than the keyboard on a phone mounted on a shelf.
+  const bump = (dir: 1 | -1) => () => save(Math.round((settings.get()[key] + dir * step) * 100) / 100);
   return h(
-    'label',
+    'div',
     { class: 'field' },
     h('span', null, label),
-    h('div', { class: 'row check' }, input, h('span', { class: 'muted' }, unit)),
+    h(
+      'div',
+      { class: 'stepper' },
+      h('button', { class: 'btn', type: 'button', 'aria-label': `Decrease ${label}`, onclick: bump(-1) }, '−'),
+      input,
+      h('button', { class: 'btn', type: 'button', 'aria-label': `Increase ${label}`, onclick: bump(1) }, '+'),
+      h('span', { class: 'muted' }, unit),
+    ),
     h('span', { class: 'muted small' }, `${hint} (${min}–${max} ${unit})`),
   );
 }
