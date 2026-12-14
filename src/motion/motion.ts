@@ -139,6 +139,27 @@ function stopFeeding(): void {
   motion.set((m) => ({ ...m, status: m.status === 'running' ? 'off' : m.status, score: 0, motion: false, stalled: false }));
 }
 
+const thumbWaiters = new Map<string, (jpeg: Blob | null) => void>();
+
+/**
+ * Thumbnail for clip `id`: the frame with the most motion over the next ~3 s,
+ * with the moving area outlined (picked in the worker). Null if motion
+ * detection isn't running or nothing arrives in time; then use a plain grab.
+ */
+export function captureMotionThumbnail(id: string): Promise<Blob | null> {
+  if (!worker || !feeding) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => done(null), 5000);
+    const done = (jpeg: Blob | null) => {
+      clearTimeout(timer);
+      thumbWaiters.delete(id);
+      resolve(jpeg);
+    };
+    thumbWaiters.set(id, done);
+    send({ type: 'thumb-start', id });
+  });
+}
+
 function onMessage(ev: MessageEvent<FromWorker>): void {
   const msg = ev.data;
   switch (msg.type) {
@@ -151,6 +172,9 @@ function onMessage(ev: MessageEvent<FromWorker>): void {
       }
       break;
     }
+    case 'thumb':
+      thumbWaiters.get(msg.id)?.(msg.jpeg);
+      break;
     case 'ended':
       // Our cloned track ended (camera stopped). camera.ts reports why.
       feeding = null;

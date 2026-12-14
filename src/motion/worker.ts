@@ -7,7 +7,7 @@
 // (~5/s) and close the rest immediately. VideoFrames hold GPU/camera
 // buffers, so every frame MUST be closed or the camera stalls.
 
-import { analyze, createDetector, sensitivityToParams, toGray, workingSize, type Detector } from './detector';
+import { analyze, createDetector, motionBox, sensitivityToParams, toGray, workingSize, type Box, type Detector } from './detector';
 import type { FromWorker, ToWorker, WorkerTrack } from './protocol';
 import { createZoneGrid, rasterize, type ZoneGrid } from './zones';
 
@@ -35,6 +35,72 @@ let ctx: OffscreenCanvasRenderingContext2D | null = null;
 let gray: Uint8Array = new Uint8Array(0);
 let mask: Uint8Array | null = null;
 
+// --- Thumbnail picking -------------------------------------------------------
+// While a session runs, every analyzed frame with a higher motion score than
+// the best so far is drawn (small) onto a canvas; at the end the moving area
+// is outlined and the canvas becomes the clip's JPEG thumbnail. Uses the
+// frames this worker already has, so no extra camera access is needed.
+const THUMB_WIDTH = 320;
+const THUMB_WINDOW_MS = 3000;
+/** Boxes covering nearly the whole frame (camera shake, light) aren't outlined. */
+const MAX_OUTLINE_AREA = 0.9;
+interface ThumbSession {
+  id: string;
+  best: number;
+  canvas: OffscreenCanvas | null;
+  box: Box | null;
+  timer: ReturnType<typeof setTimeout>;
+}
+let thumb: ThumbSession | null = null;
+
+function startThumb(id: string): void {
+  if (thumb) void finishThumb();
+  thumb = { id, best: -1, canvas: null, box: null, timer: setTimeout(() => void finishThumb(), THUMB_WINDOW_MS) };
+}
+
+function considerThumb(frame: VideoFrame, score: number, changed: Uint8Array, w: number, h: number): void {
+  const t = thumb;
+  if (!t || score <= t.best) return;
+  t.best = score;
+  const tw = THUMB_WIDTH;
+  const th = Math.max(1, Math.round((frame.displayHeight / frame.displayWidth) * tw));
+  if (!t.canvas || t.canvas.height !== th) t.canvas = new OffscreenCanvas(tw, th);
+  t.canvas.getContext('2d')!.drawImage(frame, 0, 0, tw, th);
+  t.box = motionBox(changed, w, h, mask);
+}
+
+async function finishThumb(): Promise<void> {
+  const t = thumb;
+  if (!t) return;
+  thumb = null;
+  clearTimeout(t.timer);
+  let jpeg: Blob | null = null;
+  try {
+    if (t.canvas) {
+      const b = t.box;
+      if (b && b.w * b.h < MAX_OUTLINE_AREA) {
+        const c = t.canvas.getContext('2d')!;
+        const W = t.canvas.width, H = t.canvas.height;
+        const lw = Math.max(2, Math.round(W / 120));
+        const x = Math.max(lw / 2, b.x * W), y = Math.max(lw / 2, b.y * H);
+        const w = Math.min(W - lw / 2, (b.x + b.w) * W) - x, h = Math.min(H - lw / 2, (b.y + b.h) * H) - y;
+        // Dark halo under an amber line: visible on bright and dark scenes.
+        c.lineJoin = 'round';
+        c.strokeStyle = 'rgba(0,0,0,0.55)';
+        c.lineWidth = lw + 2;
+        c.strokeRect(x, y, w, h);
+        c.strokeStyle = '#ffb020';
+        c.lineWidth = lw;
+        c.strokeRect(x, y, w, h);
+      }
+      jpeg = await t.canvas.convertToBlob({ type: 'image/jpeg', quality: 0.7 });
+    }
+  } catch {
+    jpeg = null; // the main thread falls back to a plain frame grab
+  }
+  post({ type: 'thumb', id: t.id, jpeg });
+}
+
 function post(msg: FromWorker, transfer: Transferable[] = []): void {
   self.postMessage(msg, transfer);
 }
@@ -61,11 +127,12 @@ function process(frame: VideoFrame): void {
   const img = c.getImageData(0, 0, d.width, d.height);
   toGray(img.data, gray);
 
-  const heat = overlay ? new Uint8Array(d.width * d.height) : null;
+  const heat = overlay || thumb ? new Uint8Array(d.width * d.height) : null;
   const r = analyze(d, gray, params, mask, heat);
+  if (thumb && heat) considerThumb(frame, r.score, heat, d.width, d.height);
   post(
-    { type: 'result', score: r.score, motion: r.motion, width: d.width, height: d.height, heat: heat?.buffer },
-    heat ? [heat.buffer] : [],
+    { type: 'result', score: r.score, motion: r.motion, width: d.width, height: d.height, heat: overlay ? heat?.buffer : undefined },
+    overlay && heat ? [heat.buffer] : [],
   );
 }
 
@@ -98,6 +165,7 @@ async function run(readable: ReadableStream<VideoFrame>, gen: number): Promise<v
 
 function stop(): void {
   generation++;
+  void finishThumb(); // camera gone: send what we have
   void reader?.cancel().catch(() => {});
   reader = null;
   ownTrack?.stop();
@@ -141,6 +209,9 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       break;
     case 'overlay':
       overlay = msg.on;
+      break;
+    case 'thumb-start':
+      startThumb(msg.id);
       break;
   }
 };

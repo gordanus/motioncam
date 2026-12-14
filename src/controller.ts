@@ -13,7 +13,7 @@
 import { dispatch, machine } from './app';
 import { camera } from './camera/camera';
 import { createGate } from './motion/gate';
-import { motion } from './motion/motion';
+import { captureMotionThumbnail, motion } from './motion/motion';
 import { RESOLUTIONS } from './camera/describe';
 import { pickMime, type MimeChoice } from './recorder/mime';
 import { ClipRecorder, defaultRecorderOptions, type StopReason } from './recorder/recorder';
@@ -38,18 +38,26 @@ export let prerollSupported = false;
 let recordingMimeWithAudio: MimeChoice | null = null;
 
 const START_CHECKS = 3;
-/** The thumbnail is taken this long into a clip, when the subject is in view. */
+/** Plain-frame fallback is taken this long into a clip, when the subject is in view. */
 const THUMB_DELAY_MS = 1000;
 
-/** Saves a thumbnail for clip `id` a moment after it started. */
+/**
+ * Saves a thumbnail for clip `id`. Preferred: the motion worker's pick, the
+ * frame with the most motion in the first ~3 s with the moving area
+ * outlined. Fallback (motion detection not running): a plain frame 1 s in.
+ */
 function scheduleThumbnail(id: string | null): void {
   if (!id) return;
-  setTimeout(async () => {
-    const cam = camera.get();
-    if (cam.kind !== 'live') return;
-    const jpeg = await captureThumbnail(cam.stream);
+  void (async () => {
+    let jpeg = await captureMotionThumbnail(id);
+    if (!jpeg) {
+      await new Promise((r) => setTimeout(r, THUMB_DELAY_MS));
+      const cam = camera.get();
+      if (cam.kind !== 'live') return;
+      jpeg = await captureThumbnail(cam.stream);
+    }
     if (jpeg) await saveThumbnail(id, jpeg).catch((err) => console.warn('Saving thumbnail failed', err));
-  }, THUMB_DELAY_MS);
+  })();
 }
 
 export function initController(): void {

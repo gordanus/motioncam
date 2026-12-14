@@ -25,6 +25,10 @@ Each clip also contains the seconds *before* the motion, so the moment someone e
 - Fallback: browsers without WebCodecs, or pre-roll set to 0, use the v1 MediaRecorder path (recording starts at the motion).
 - Cost: the phone encodes video the whole time it is armed, so it runs a little warmer. If that is a problem, set pre-roll to 0.
 
+### Since v2
+
+- Better thumbnails: each clip's thumbnail is the frame with the most motion in its first ~3 s, with the moving area outlined in amber (ignore zones excluded). Falls back to a plain frame 1 s in if motion detection isn't running.
+
 ### Out of scope
 
 Remote notifications, live remote viewing, cloud backup, native screen-off recording, iOS (see `CLAUDE.md`) — these need a server or a native app.

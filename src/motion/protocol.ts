@@ -26,7 +26,12 @@ export type ToWorker =
   | { type: 'params'; params: DetectorParams; intervalMs: number }
   | { type: 'zones'; zones: ZoneGrid }
   /** Whether to send the changed-pixel map (only while the overlay is visible). */
-  | { type: 'overlay'; on: boolean };
+  | { type: 'overlay'; on: boolean }
+  /**
+   * Start picking a thumbnail for clip `id`: over the next few seconds the
+   * worker keeps the frame with the most motion and replies with `thumb`.
+   */
+  | { type: 'thumb-start'; id: string };
 
 export type FromWorker =
   | {
@@ -38,5 +43,7 @@ export type FromWorker =
       /** width*height bytes, 255 = changed. Present only when overlay is on. */
       heat?: ArrayBuffer;
     }
+  /** Best-motion frame as JPEG with the moving area outlined (null: no frame seen). */
+  | { type: 'thumb'; id: string; jpeg: Blob | null }
   | { type: 'ended' }
   | { type: 'error'; message: string };

@@ -183,3 +183,61 @@ export function workingSize(srcW: number, srcH: number, longSide = 160): { width
   const k = longSide / Math.max(srcW, srcH);
   return { width: Math.max(1, Math.round(srcW * k)), height: Math.max(1, Math.round(srcH * k)) };
 }
+
+/** A rectangle as fractions (0–1) of the frame. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Cell size (working-frame pixels) for motionBox. */
+const BOX_CELL = 10;
+/** A cell counts as moving when this share of its considered pixels changed. */
+const BOX_CELL_FILL = 0.2;
+
+/**
+ * Where in the frame things moved, for outlining the clip thumbnail.
+ *
+ * Single changed pixels are mostly sensor noise, so the changed map is first
+ * grouped into ~10×10 px cells; only cells where ≥ 20 % of the (non-ignored)
+ * pixels changed count. The box is the bounding box of those cells, padded
+ * by one cell. Returns null when no cell qualifies.
+ *
+ * @param changed width*height map, non-zero = changed (analyze's changedOut).
+ * @param mask    optional ignore mask (1 = ignore); ignored pixels don't count.
+ */
+export function motionBox(changed: Uint8Array, width: number, height: number, mask?: Uint8Array | null): Box | null {
+  const cols = Math.ceil(width / BOX_CELL);
+  const rows = Math.ceil(height / BOX_CELL);
+  let c0 = cols, c1 = -1, r0 = rows, r1 = -1;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      let hit = 0, considered = 0;
+      const yEnd = Math.min(height, (r + 1) * BOX_CELL);
+      const xEnd = Math.min(width, (c + 1) * BOX_CELL);
+      for (let y = r * BOX_CELL; y < yEnd; y++) {
+        for (let x = c * BOX_CELL; x < xEnd; x++) {
+          const i = y * width + x;
+          if (mask && mask[i]) continue;
+          considered++;
+          if (changed[i]) hit++;
+        }
+      }
+      if (considered > 0 && hit >= considered * BOX_CELL_FILL) {
+        if (c < c0) c0 = c;
+        if (c > c1) c1 = c;
+        if (r < r0) r0 = r;
+        if (r > r1) r1 = r;
+      }
+    }
+  }
+  if (c1 < 0) return null;
+  // Pad by one cell so the outline doesn't cut through the subject.
+  const x0 = Math.max(0, (c0 - 1) * BOX_CELL);
+  const y0 = Math.max(0, (r0 - 1) * BOX_CELL);
+  const x1 = Math.min(width, (c1 + 2) * BOX_CELL);
+  const y1 = Math.min(height, (r1 + 2) * BOX_CELL);
+  return { x: x0 / width, y: y0 / height, w: (x1 - x0) / width, h: (y1 - y0) / height };
+}
