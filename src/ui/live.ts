@@ -131,7 +131,7 @@ export const liveScreen: Screen = (root) => {
   );
   const disarmBtn = h('button', { class: 'btn', onclick: () => dispatch({ type: 'DISARM' }) }, 'Disarm');
   const resetBtn = h('button', { class: 'btn', onclick: () => dispatch({ type: 'RESET' }) }, 'Reset');
-  const camOffBtn = h('button', { class: 'btn', onclick: stopCamera }, 'Stop camera');
+  const camOffBtn = h('button', { class: 'btn secondary', onclick: stopCamera }, 'Stop camera');
 
   // Dev-only shortcuts for testing on the desk.
   const sim = import.meta.env.DEV
@@ -247,10 +247,11 @@ export const liveScreen: Screen = (root) => {
       'section',
       { class: 'screen' },
       preview,
+      // Arm controls right under the preview, so arming never needs a scroll.
+      h('div', { class: 'row arm-controls' }, armBtn, disarmBtn, resetBtn, camOffBtn),
+      stateLabel,
       info,
       motionPanel,
-      stateLabel,
-      h('div', { class: 'row' }, armBtn, disarmBtn, resetBtn, camOffBtn),
       sim,
     ),
   );
