@@ -79,6 +79,11 @@ export class ClipRecorder {
     return this.active !== null;
   }
 
+  /** Format for the next clip (e.g. with or without an audio codec). */
+  setMime(m: MimeChoice): void {
+    this.mime = m;
+  }
+
   setOptions(o: Partial<RecorderOptions>): void {
     this.opts = { ...this.opts, ...o };
   }

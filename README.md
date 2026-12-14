@@ -11,8 +11,9 @@ Turns a spare Android phone into a motion-triggered security camera. It watches 
 - Milestone 5 (storage): clips are written to OPFS while recording (in place, from a worker, so a crash loses at most ~1 s) with metadata and a thumbnail in IndexedDB; clip list with in-app playback, download and delete; on startup, clips cut off by a crash are kept and marked "interrupted".
 - Milestone 6 (export & retention): Share (Android share sheet: Viber, WhatsApp, Drive, ...) and Download; ★ Keep flag; automatic clean-up (unit tested) deleting the oldest non-kept clips past a size limit (default 4 GB, kept clips don't count) or age limit (default 30 days), and always keeping 500 MB of phone storage free; persistent-storage request; storage usage and low-storage warnings.
 - Milestone 7 (arming UX): big countdown on the preview; black-screen mode (dim drifting clock + status dot, automatic after the countdown and after a minute untouched, tap to wake; Chrome can't dim the backlight, so on LCD phones lower brightness by hand); ignore-zone painting on the preview (saved across restarts); event log tab (arming, motion events with length, camera drop-outs, charger, clean-up); charger-unplugged / low-battery warnings.
+- Milestone 8 (polish): camera settings — back/front (also a quick switch on Live), 480p / 720p / 1080p with matching bitrates (≈ 9 / 19 / 38 MB per minute), 15 / 24 / 30 fps, optional sound (off by default; falls back to video-only if the microphone is refused) — locked while armed since they restart the camera; all settings validated on load (unit tested) so older saved settings upgrade cleanly; "Reset all settings".
 
-Polish (resolution/fps, audio toggle, camera choice, tuning defaults) comes in Milestone 8 (see `CLAUDE.md`).
+All v1 milestones are done. Out of scope for v1 (see `CLAUDE.md`): remote notifications, live remote viewing, cloud backup, native screen-off recording, iOS, pre-roll.
 
 ### Tuning motion sensitivity
 

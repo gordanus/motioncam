@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildConstraints,
+  cameraOptions,
+  mbPerMinute,
   defaultCameraOptions,
   describeCameraError,
   INSECURE_CONTEXT_MESSAGE,
@@ -47,5 +49,20 @@ describe('describeCameraError', () => {
   it('falls back to the raw message for unknown errors', () => {
     expect(describeCameraError(new Error('boom'))).toBe('The camera could not be started: boom.');
     expect(describeCameraError(undefined)).toMatch(/could not be started/);
+  });
+});
+
+describe('camera options', () => {
+  it('maps resolution presets to sizes and builds audio constraints only when asked', () => {
+    const o = cameraOptions('user', '1080p', 15, true);
+    expect(o).toEqual({ facingMode: 'user', width: 1920, height: 1080, frameRate: 15, audio: true });
+    const c = buildConstraints(o);
+    expect(c.audio).toEqual({ echoCancellation: false, noiseSuppression: false, autoGainControl: true });
+    expect((c.video as MediaTrackConstraints).width).toEqual({ ideal: 1920 });
+  });
+  it('sizes per minute scale with the preset', () => {
+    expect(mbPerMinute('480p')).toBe(9);
+    expect(mbPerMinute('720p')).toBe(19);
+    expect(mbPerMinute('1080p')).toBe(38);
   });
 });

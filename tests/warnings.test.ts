@@ -11,7 +11,7 @@ const wakeOff: WakeLockState = { status: 'off' };
 const live = (muted = false): CameraStatus => ({
   kind: 'live',
   stream: {} as MediaStream,
-  info: { label: 'cam' },
+  info: { label: 'cam', audio: false },
   muted,
 });
 

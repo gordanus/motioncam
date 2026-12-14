@@ -1,7 +1,9 @@
 // Shared app-wide state, so screens and the status bar observe the same
 // machine, plus the glue between camera, wake lock and the state machine.
-import { camera, initCamera } from './camera/camera';
+import { camera, initCamera, setCameraOptions } from './camera/camera';
+import { cameraOptions } from './camera/describe';
 import { initMotion } from './motion/motion';
+import { settings } from './settings';
 import { initialMachine, isArmed, transition, type AppEvent } from './state';
 import { createStore } from './store';
 import { initWakeLock, keepAwake } from './wakelock';
@@ -14,6 +16,18 @@ export function dispatch(ev: AppEvent): void {
 
 /** Wire subsystems together. Call once at startup. */
 export function initApp(): void {
+  // Camera choice / resolution / fps / audio come from Settings. Changing them
+  // restarts the camera, so while armed the change waits until disarm (the
+  // Settings screen also locks those fields while armed).
+  const applyCameraSettings = () => {
+    if (isArmed(machine.get().state)) return;
+    const s = settings.get();
+    setCameraOptions(cameraOptions(s.facingMode, s.resolution, s.frameRate, s.audio));
+  };
+  applyCameraSettings();
+  settings.subscribe(applyCameraSettings);
+  machine.subscribe(applyCameraSettings);
+
   initCamera();
   initWakeLock();
   initMotion();

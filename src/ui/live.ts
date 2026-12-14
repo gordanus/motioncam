@@ -19,6 +19,8 @@ function fmtInfo(s: Extract<CameraStatus, { kind: 'live' }>): string {
   if (width && height) parts.push(`${width}×${height}`);
   if (frameRate) parts.push(`${Math.round(frameRate)} fps`);
   if (label) parts.push(label);
+  parts.push(s.info.audio ? 'sound on' : 'no sound');
+  if (s.info.audioProblem) parts.push(s.info.audioProblem);
   return parts.join(' · ');
 }
 
@@ -91,6 +93,11 @@ export const liveScreen: Screen = (root) => {
     checked: settings.get().showMotionOverlay,
     onchange: () => updateSettings({ showMotionOverlay: overlayToggle.checked }),
   });
+  // Front/back switch (also in Settings). Not while armed: it restarts the camera.
+  const switchBtn = h('button', {
+    class: 'btn',
+    onclick: () => updateSettings({ facingMode: settings.get().facingMode === 'user' ? 'environment' : 'user' }),
+  });
   const motionPanel = h(
     'div',
     { class: 'panel' },
@@ -98,7 +105,7 @@ export const liveScreen: Screen = (root) => {
     meter,
     h('label', { class: 'row between' }, h('span', null, 'Sensitivity ', sensValue), sensSlider),
     h('label', { class: 'row check' }, overlayToggle, h('span', null, 'Show changed pixels on the preview')),
-    h('div', { class: 'row' }, zoneEditor.openButton),
+    h('div', { class: 'row' }, zoneEditor.openButton, switchBtn),
   );
 
   const renderMotion = () => {
@@ -117,6 +124,7 @@ export const liveScreen: Screen = (root) => {
     sensValue.textContent = String(s.sensitivity);
     sensSlider.value = String(s.sensitivity);
     overlayToggle.checked = s.showMotionOverlay;
+    switchBtn.textContent = s.facingMode === 'user' ? 'Use back camera' : 'Use front camera';
     heatCanvas.hidden = !s.showMotionOverlay;
   };
 
@@ -250,6 +258,7 @@ export const liveScreen: Screen = (root) => {
     resetBtn.hidden = m.state !== 'ERROR';
     camOffBtn.hidden = armed || s.kind !== 'live';
     screenOffBtn.hidden = !armed;
+    switchBtn.hidden = armed;
   };
 
   root.append(

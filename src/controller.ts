@@ -8,6 +8,7 @@ import { dispatch, machine } from './app';
 import { camera } from './camera/camera';
 import { createGate } from './motion/gate';
 import { motion } from './motion/motion';
+import { RESOLUTIONS } from './camera/describe';
 import { pickMime, type MimeChoice } from './recorder/mime';
 import { ClipRecorder, defaultRecorderOptions } from './recorder/recorder';
 import { captureThumbnail } from './recorder/thumbnail';
@@ -24,6 +25,8 @@ export const recordingSince = createStore<number | null>(null);
 
 /** Format chosen at startup (null = this browser can't record). */
 export let recordingMime: MimeChoice | null = null;
+/** Format used when the stream has a microphone track (audio setting on). */
+let recordingMimeWithAudio: MimeChoice | null = null;
 
 const START_CHECKS = 3;
 /** The thumbnail is taken this long into a clip, when the subject is in view. */
@@ -44,16 +47,22 @@ export function initController(): void {
   recordingMime =
     typeof MediaRecorder === 'undefined' ? null : pickMime((t) => MediaRecorder.isTypeSupported(t), false);
   if (!recordingMime) console.warn('No supported MediaRecorder format; recording disabled.');
+  recordingMimeWithAudio =
+    typeof MediaRecorder === 'undefined' ? null : pickMime((t) => MediaRecorder.isTypeSupported(t), true);
 
   const s0 = settings.get();
   const gate = createGate({ startChecks: START_CHECKS, stopAfterMs: s0.noMotionStopSec * 1000 });
   const recorder = recordingMime
-    ? new ClipRecorder(recordingMime, opfsSink, { ...defaultRecorderOptions, maxClipMs: s0.maxClipMin * 60_000 })
+    ? new ClipRecorder(recordingMime, opfsSink, {
+        ...defaultRecorderOptions,
+        maxClipMs: s0.maxClipMin * 60_000,
+        videoBitsPerSecond: RESOLUTIONS[s0.resolution].videoBitsPerSecond,
+      })
     : null;
 
   settings.subscribe((s) => {
     gate.setOptions({ stopAfterMs: s.noMotionStopSec * 1000 });
-    recorder?.setOptions({ maxClipMs: s.maxClipMin * 60_000 });
+    recorder?.setOptions({ maxClipMs: s.maxClipMin * 60_000, videoBitsPerSecond: RESOLUTIONS[s.resolution].videoBitsPerSecond });
   });
 
   if (recorder) {
@@ -113,6 +122,9 @@ export function initController(): void {
       const cam = camera.get();
       if (recorder && cam.kind === 'live') {
         dispatch({ type: 'MOTION_START' });
+        // The mime must name an audio codec iff the stream has a mic track.
+        const withAudio = cam.stream.getAudioTracks().length > 0 && recordingMimeWithAudio;
+        recorder.setMime(withAudio || recordingMime!);
         scheduleThumbnail(recorder.start(cam.stream));
       }
     } else if (ev === 'stop' && state === 'RECORDING') {

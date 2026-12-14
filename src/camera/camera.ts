@@ -1,7 +1,8 @@
 // Camera stream lifecycle.
 //
 // Web-API facts this module is built around:
-//  - getUserMedia() returns a MediaStream; we only ask for video.
+//  - getUserMedia() returns a MediaStream: video, plus the microphone only
+//    when audio recording is switched on in Settings.
 //  - Chrome for Android cuts camera capture when the screen locks (~15 s) or
 //    the tab is backgrounded. The track either fires `mute` (temporarily no
 //    frames) or `ended` (gone for good — must call getUserMedia again).
@@ -26,6 +27,10 @@ export interface StreamInfo {
   frameRate?: number;
   facingMode?: string;
   label: string;
+  /** The stream carries a microphone track. */
+  audio: boolean;
+  /** Audio was asked for but couldn't be had (permission denied, no mic). */
+  audioProblem?: string;
 }
 
 export type CameraStatus =
@@ -44,15 +49,54 @@ let current: MediaStream | null = null;
 let options: CameraOptions = defaultCameraOptions;
 /** Bumped on every start/stop so a slow getUserMedia can't win a race. */
 let seq = 0;
+/** Set when audio was requested but the camera had to start without it. */
+let audioProblem: string | null = null;
+
+/**
+ * New options (from Settings). A running camera restarts with them; the
+ * caller makes sure that doesn't happen mid-recording.
+ */
+export function setCameraOptions(o: CameraOptions): void {
+  if (JSON.stringify(o) === JSON.stringify(options)) return;
+  options = o;
+  const k = camera.get().kind;
+  if (k === 'live' || k === 'starting') void restartCamera();
+}
+
+export function getCameraOptions(): CameraOptions {
+  return options;
+}
+
+/**
+ * getUserMedia, falling back to video only when the microphone is refused or
+ * missing: a security camera without sound beats no camera at all.
+ */
+async function openStream(opts: CameraOptions): Promise<MediaStream> {
+  audioProblem = null;
+  try {
+    return await navigator.mediaDevices.getUserMedia(buildConstraints(opts));
+  } catch (err) {
+    if (!opts.audio) throw err;
+    const stream = await navigator.mediaDevices.getUserMedia(buildConstraints({ ...opts, audio: false }));
+    const name = err instanceof DOMException ? err.name : '';
+    audioProblem =
+      name === 'NotAllowedError'
+        ? 'Microphone permission denied — recording without sound.'
+        : 'No usable microphone — recording without sound.';
+    return stream;
+  }
+}
 
 function release(): void {
   current?.getTracks().forEach((t) => t.stop());
   current = null;
 }
 
-function infoOf(track: MediaStreamTrack): StreamInfo {
+function infoOf(stream: MediaStream, track: MediaStreamTrack): StreamInfo {
   const s = track.getSettings();
   return {
+    audio: stream.getAudioTracks().length > 0,
+    audioProblem: audioProblem ?? undefined,
     width: s.width,
     height: s.height,
     frameRate: s.frameRate,
@@ -72,7 +116,7 @@ function attach(stream: MediaStream): void {
 
   const setLive = () => {
     if (current !== stream) return;
-    camera.set({ kind: 'live', stream, info: infoOf(track), muted: track.muted });
+    camera.set({ kind: 'live', stream, info: infoOf(stream, track), muted: track.muted });
   };
 
   track.addEventListener('mute', setLive);
@@ -107,7 +151,7 @@ export async function startCamera(opts: CameraOptions = options): Promise<boolea
     return false;
   }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia(buildConstraints(opts));
+    const stream = await openStream(opts);
     if (mySeq !== seq) {
       // stopCamera() or another start happened while we waited.
       stream.getTracks().forEach((t) => t.stop());
