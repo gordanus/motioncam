@@ -13,9 +13,21 @@ Turns a spare Android phone into a motion-triggered security camera. It watches 
 - Milestone 7 (arming UX): big countdown on the preview; black-screen mode (dim drifting clock + status dot, automatic after the countdown and after a minute untouched, tap to wake; Chrome can't dim the backlight, so on LCD phones lower brightness by hand); ignore-zone painting on the preview (saved across restarts); event log tab (arming, motion events with length, camera drop-outs, charger, clean-up); charger-unplugged / low-battery warnings.
 - Milestone 8 (polish): camera settings — back/front (also a quick switch on Live), 480p / 720p / 1080p with matching bitrates (≈ 9 / 19 / 38 MB per minute), 15 / 24 / 30 fps, optional sound (off by default; falls back to video-only if the microphone is refused) — locked while armed since they restart the camera; all settings validated on load (unit tested) so older saved settings upgrade cleanly; "Reset all settings".
 
-All v1 milestones are done. Out of scope (see `CLAUDE.md`): remote notifications, live remote viewing, cloud backup, native screen-off recording, iOS.
+All v1 milestones are done.
 
-- v2 pre-roll: each clip also contains the seconds *before* the motion (default 3 s, Settings → "Include before motion", 0 = off). While armed, frames are encoded continuously with WebCodecs (H.264, keyframe every second) into an in-memory ring buffer; when motion starts, the buffer plus the live frames are written as one fragmented MP4 (AAC sound when on) by [Mediabunny](https://mediabunny.dev) in a worker and streamed to OPFS like before. Browsers without WebCodecs fall back to the v1 MediaRecorder path (no pre-roll). Costs a little extra CPU/heat while armed.
+### v2 — pre-roll (done, tested on the phone)
+
+Each clip also contains the seconds *before* the motion, so the moment someone enters the frame is not lost.
+
+- Setting: Settings → **Include before motion**, default 3 s, 0 (off) to 10 s. The recording-format line there shows whether pre-roll is active; clip cards show e.g. "3 s before motion".
+- How: while armed, frames are encoded continuously with WebCodecs (H.264, keyframe every second; AAC sound when on) into an in-memory ring buffer in a worker. When motion starts, the buffer plus the live frames are written as one fragmented MP4 by [Mediabunny](https://mediabunny.dev) and streamed to OPFS like before — crash recovery, thumbnails, clean-up and the clip list work unchanged.
+- Max clip length still splits long recordings into back-to-back files without a gap; if the camera drops mid-clip, the clip is saved and the app returns to watching.
+- Fallback: browsers without WebCodecs, or pre-roll set to 0, use the v1 MediaRecorder path (recording starts at the motion).
+- Cost: the phone encodes video the whole time it is armed, so it runs a little warmer. If that is a problem, set pre-roll to 0.
+
+### Out of scope
+
+Remote notifications, live remote viewing, cloud backup, native screen-off recording, iOS (see `CLAUDE.md`) — these need a server or a native app.
 
 ### Tuning motion sensitivity
 
