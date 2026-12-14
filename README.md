@@ -9,8 +9,9 @@ Turns a spare Android phone into a motion-triggered security camera. It watches 
 - Milestone 3 (motion detection): frame differencing in a Web Worker (~5 checks/s on a 160 px frame), brightness normalization, ignore-zone support in the detector, live motion-level bar, sensitivity slider, red changed-pixel overlay.
 - Milestone 4 (record on motion): arming countdown, MediaRecorder (MP4/H.264 preferred, WebM fallback), start after 3 consecutive motion checks, stop after N s without motion, max clip length with automatic continuation.
 - Milestone 5 (storage): clips are written to OPFS while recording (in place, from a worker, so a crash loses at most ~1 s) with metadata and a thumbnail in IndexedDB; clip list with in-app playback, download and delete; on startup, clips cut off by a crash are kept and marked "interrupted".
+- Milestone 6 (export & retention): Share (Android share sheet: Viber, WhatsApp, Drive, ...) and Download; ★ Keep flag; automatic clean-up (unit tested) deleting the oldest non-kept clips past a size limit (default 4 GB, kept clips don't count) or age limit (default 30 days), and always keeping 500 MB of phone storage free; persistent-storage request; storage usage and low-storage warnings.
 
-Sharing, retention and the remaining UX come in later milestones (see `CLAUDE.md`).
+Arming UX (black screen, ignore-zone painting, event log, battery warnings) and polish come in later milestones (see `CLAUDE.md`).
 
 ### Tuning motion sensitivity
 
@@ -47,7 +48,7 @@ For everyday use, deploy `dist/` to a free HTTPS static host (GitHub Pages, Clou
 
 ## Where recordings live
 
-Clips are stored in the browser's private storage on this phone (Origin Private File System + IndexedDB). **Clearing the site's data or uninstalling the app deletes them.** Use Share or Download on a clip to keep a copy elsewhere.
+Clips are stored in the browser's private storage on this phone (Origin Private File System + IndexedDB). **Clearing the site's data or uninstalling the app deletes them.** Use Share or Download on a clip to keep a copy elsewhere. Chrome may also clear site storage when the phone is very low on space unless the storage is marked persistent — installing the app usually grants that; the Clips screen says if it was not granted.
 
 ## Privacy
 

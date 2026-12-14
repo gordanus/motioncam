@@ -1,6 +1,6 @@
 // Clips screen: saved recordings (OPFS + IndexedDB), newest first.
-// Each card: thumbnail, time, length, size; Play / Download / Delete.
-// Share, "keep forever" and retention arrive in Milestone 6.
+// Each card: thumbnail, time, length, size; Play / Share / Download / Keep /
+// Delete. Retention (automatic clean-up) runs in storage/library.ts.
 //
 // Cards are keyed by clip id and updated in place: the list changes every few
 // seconds while a clip is recording, and rebuilding everything would stop a
@@ -12,10 +12,13 @@ import {
   deleteClip,
   getThumb,
   readClipFile,
+  setKeep,
   storageError,
+  storageInfo,
   thumbVersion,
   type ClipRecord,
 } from '../storage/library';
+import { settings } from '../settings';
 import { h, type Screen } from './dom';
 
 export function fmtBytes(n: number): string {
@@ -37,6 +40,26 @@ const reasonText: Record<StopReason, string> = {
   'stream-ended': 'camera stopped',
   error: 'recording error',
 };
+
+/** Web Share with files (Android: Viber, WhatsApp, Drive, ...). */
+const canShareFiles = typeof navigator.canShare === 'function';
+
+async function exportFile(rec: ClipRecord): Promise<File> {
+  // OPFS names files by id; give the copy a readable name and a plain type.
+  const f = await readClipFile(rec.file);
+  return new File([f], clipFilename(rec.startedAt, rec.mime.ext), { type: rec.mime.container });
+}
+
+function download(file: File): void {
+  // Saves a copy to the phone's Downloads folder — the clip then exists
+  // outside the browser and survives clearing site data.
+  const url = URL.createObjectURL(file);
+  const a = h('a', { href: url, download: file.name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
 
 function describe(c: ClipRecord): string {
   const parts = [fmtDuration(c.durationMs), fmtBytes(c.bytes), c.mime.ext.toUpperCase()];
@@ -101,24 +124,32 @@ function createCard(initial: ClipRecord): Card {
     'Play',
   );
 
-  const downloadBtn = h(
+  const shareBtn = h(
     'button',
     {
       class: 'btn',
+      hidden: !canShareFiles,
       onclick: async () => {
-        // Saves a copy to the phone's Downloads folder — the clip then exists
-        // outside the browser and survives clearing site data.
-        const file = await readClipFile(rec.file);
-        const url = URL.createObjectURL(file);
-        const a = h('a', { href: url, download: clipFilename(rec.startedAt, rec.mime.ext) });
-        document.body.append(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        const file = await exportFile(rec);
+        if (!navigator.canShare({ files: [file] })) return download(file); // type not shareable here
+        try {
+          await navigator.share({ files: [file], title: file.name });
+        } catch (err) {
+          // AbortError = the share sheet was closed; anything else: offer the file instead.
+          if (!(err instanceof DOMException && err.name === 'AbortError')) download(file);
+        }
       },
     },
-    'Download',
+    'Share',
   );
+
+  const downloadBtn = h('button', { class: 'btn', onclick: async () => download(await exportFile(rec)) }, 'Download');
+
+  const keepBtn = h('button', {
+    class: 'btn keep',
+    'aria-pressed': 'false',
+    onclick: () => void setKeep(rec.id, !rec.keep),
+  });
 
   // Two-tap delete instead of a confirm() dialog.
   const deleteBtn = h(
@@ -143,7 +174,7 @@ function createCard(initial: ClipRecord): Card {
     'Delete',
   );
 
-  const actions = h('div', { class: 'row' }, playBtn, downloadBtn, deleteBtn);
+  const actions = h('div', { class: 'row' }, playBtn, shareBtn, downloadBtn, keepBtn, deleteBtn);
   const el = h(
     'article',
     { class: 'clip' },
@@ -159,6 +190,10 @@ function createCard(initial: ClipRecord): Card {
       title.textContent = fmtWhen(c.startedAt);
       meta.textContent = describe(c);
       el.classList.toggle('recording', c.status === 'recording');
+      el.classList.toggle('kept', c.keep);
+      keepBtn.textContent = c.keep ? '★ Kept' : '☆ Keep';
+      keepBtn.setAttribute('aria-pressed', String(c.keep));
+      keepBtn.title = c.keep ? 'Never deleted automatically. Tap to allow clean-up.' : 'Protect from automatic clean-up';
       actions.hidden = c.status === 'recording'; // file is locked while being written
     },
     loadThumb() {
@@ -186,6 +221,12 @@ export const clipsScreen: Screen = (root) => {
   const summary = h('p', { class: 'muted' });
   const empty = h('p', null, 'No clips yet. Arm the camera and walk past it.');
   const errorBox = h('p', { class: 'notice error' });
+  const usage = h('p', { class: 'muted small' });
+  const persistBox = h(
+    'p',
+    { class: 'notice', hidden: true },
+    'Chrome has not granted permanent storage, so it may delete clips if the phone runs very low on space. Installing the app (Chrome menu → Install app / Add to Home screen) usually fixes this.',
+  );
 
   const render = () => {
     const cs = clips.get();
@@ -210,7 +251,19 @@ export const clipsScreen: Screen = (root) => {
     }
     empty.hidden = cs.length > 0;
     const total = cs.reduce((n, c) => n + c.bytes, 0);
-    summary.textContent = cs.length ? `${cs.length} clip${cs.length === 1 ? '' : 's'} · ${fmtBytes(total)}` : '';
+    const kept = cs.filter((c) => c.keep).length;
+    summary.textContent = cs.length
+      ? `${cs.length} clip${cs.length === 1 ? '' : 's'} · ${fmtBytes(total)}${kept ? ` · ${kept} kept` : ''}`
+      : '';
+    const si = storageInfo.get();
+    const s = settings.get();
+    usage.textContent = si
+      ? `App storage: ${fmtBytes(si.usage)} used, ${fmtBytes(Math.max(0, si.quota - si.usage))} available. ` +
+        `Oldest clips are deleted automatically above ${s.maxStorageGB} GB` +
+        (s.maxAgeDays ? ` or after ${s.maxAgeDays} days` : '') +
+        `; ★ kept clips are never deleted (change limits in Settings).`
+      : '';
+    persistBox.hidden = si?.persisted !== false;
     const err = storageError.get();
     errorBox.hidden = !err;
     errorBox.textContent = err?.message ?? '';
@@ -224,10 +277,12 @@ export const clipsScreen: Screen = (root) => {
       h(
         'p',
         { class: 'notice' },
-        'Clips are saved inside this app on this phone — not in the gallery. Clearing the browser’s site data or uninstalling the app deletes them. Use Download to keep a copy in the phone’s Downloads folder.',
+        'Clips are saved inside this app on this phone — not in the gallery. Clearing the browser’s site data or uninstalling the app deletes them. Use Share or Download to get a copy out.',
       ),
+      persistBox,
       errorBox,
       summary,
+      usage,
       empty,
       list,
     ),
@@ -238,6 +293,8 @@ export const clipsScreen: Screen = (root) => {
   const unsubs = [
     clips.subscribe(render),
     storageError.subscribe(render),
+    storageInfo.subscribe(render),
+    settings.subscribe(render),
     thumbVersion.subscribe((v) => {
       for (const id of Object.keys(v)) if (v[id] !== lastThumbs[id]) cards.get(id)?.loadThumb();
       lastThumbs = v;

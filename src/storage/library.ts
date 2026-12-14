@@ -10,10 +10,12 @@
 
 import type { MimeChoice } from '../recorder/mime';
 import type { ClipMeta, ClipSink } from '../recorder/recorder';
+import { settings } from '../settings';
 import { createStore } from '../store';
 import { allClips, deleteClipRecords, getThumb, putClip, putThumb, type ClipRecord } from './db';
 import { createClipFile, deleteClipFile, listClipFiles, opfsSupported, readClipFile, type FileWriter } from './opfs';
 import { reconcile } from './reconcile';
+import { planRetention } from './retention';
 
 export type { ClipRecord } from './db';
 
@@ -25,6 +27,22 @@ export const storageError = createStore<{ name: string; message: string } | null
 
 /** Bumped when a thumbnail is saved, so the list can reload that image. */
 export const thumbVersion = createStore<Record<string, number>>({});
+
+/** Browser storage for this app (navigator.storage). */
+export interface StorageInfo {
+  /** Bytes used by this app (all of it: clips, database, offline cache). */
+  usage: number;
+  /** Bytes this app may use in total; quota − usage ≈ space left. */
+  quota: number;
+  /** true = browser won't evict our data under storage pressure. null = unknown. */
+  persisted: boolean | null;
+  /** Retention can't get under the limits because the rest are "keep" clips. */
+  blockedByKept: boolean;
+}
+export const storageInfo = createStore<StorageInfo | null>(null);
+
+/** Retention also keeps at least this much storage free, so recording never hits "full". */
+export const MIN_FREE_BYTES = 500 * 1024 ** 2;
 
 /** Files currently being written (never touched by reconcile/delete). */
 const activeFiles = new Set<string>();
@@ -66,7 +84,78 @@ export async function initLibrary(): Promise<void> {
   } catch (err) {
     console.error('Loading clips failed', err);
     storageError.set({ name: 'Error', message: `Could not open clip storage: ${String(err)}` });
+    return;
   }
+  await requestPersistence();
+  await applyRetention();
+  // Re-run when the limits change, and hourly so the age limit applies even
+  // when nothing is being recorded.
+  settings.subscribe((s, prev) => {
+    if (s.maxStorageGB !== prev.maxStorageGB || s.maxAgeDays !== prev.maxAgeDays) void applyRetention();
+  });
+  setInterval(() => void applyRetention(), 60 * 60 * 1000);
+}
+
+/**
+ * Asks the browser to make our storage persistent. Without it Chrome may
+ * silently delete everything (clips included) when the phone runs low on
+ * space. Chrome decides on its own, without a prompt; installed PWAs and
+ * often-used sites are usually granted.
+ */
+export async function requestPersistence(): Promise<void> {
+  let persisted: boolean | null = null;
+  try {
+    persisted = (await navigator.storage.persisted()) || (await navigator.storage.persist());
+  } catch {
+    /* API missing: unknown */
+  }
+  await refreshStorageInfo(persisted);
+}
+
+export async function refreshStorageInfo(persisted = storageInfo.get()?.persisted ?? null): Promise<StorageInfo | null> {
+  try {
+    const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+    const info = { usage, quota, persisted, blockedByKept: storageInfo.get()?.blockedByKept ?? false };
+    storageInfo.set(info);
+    return info;
+  } catch {
+    return null;
+  }
+}
+
+// Retention runs one at a time: a later request waits for the current one.
+let retentionRun: Promise<number> = Promise.resolve(0);
+
+/**
+ * Deletes clips per the limits in Settings (see retention.ts for the rules;
+ * "keep" clips and the one recording are never deleted). Returns how many
+ * were deleted.
+ */
+export function applyRetention(): Promise<number> {
+  retentionRun = retentionRun.catch(() => 0).then(async () => {
+    const info = await refreshStorageInfo();
+    const s = settings.get();
+    const plan = planRetention(
+      clips.get(),
+      { maxBytes: s.maxStorageGB * 1024 ** 3, maxAgeDays: s.maxAgeDays, minFreeBytes: MIN_FREE_BYTES },
+      Date.now(),
+      info && info.quota > 0 ? info.quota - info.usage : null,
+    );
+    let deleted = 0;
+    for (const id of plan.remove) {
+      try {
+        await deleteClip(id);
+        deleted++;
+      } catch (err) {
+        console.warn('Retention: deleting clip failed', id, err);
+      }
+    }
+    if (deleted) console.info(`Retention deleted ${deleted} clip(s), ${Math.round(plan.freedBytes / 1024 ** 2)} MB`);
+    const after = await refreshStorageInfo();
+    if (after) storageInfo.set({ ...after, blockedByKept: plan.blockedByKept });
+    return deleted;
+  });
+  return retentionRun.catch(() => 0);
 }
 
 /**
@@ -134,6 +223,8 @@ export function opfsSink(id: string, startedAt: number, mime: MimeChoice): ClipS
         rec = { ...rec, status: 'done', bytes: size, durationMs: meta.durationMs, reason: failed ? 'error' : meta.reason };
         await putClip(rec);
         upsert(rec);
+        // A clip just landed: make room for the next one if over the limits.
+        void applyRetention();
       } catch (err) {
         activeFiles.delete(file);
         fail(err);
@@ -148,6 +239,18 @@ export async function deleteClip(id: string): Promise<void> {
   await deleteClipFile(rec.file);
   await deleteClipRecords([id]);
   clips.set((list) => list.filter((c) => c.id !== id));
+  void refreshStorageInfo();
+}
+
+/** "Keep forever": retention never deletes a kept clip (manual Delete still can). */
+export async function setKeep(id: string, keep: boolean): Promise<void> {
+  const rec = clips.get().find((c) => c.id === id);
+  if (!rec || rec.status === 'recording') return;
+  const next = { ...rec, keep };
+  await putClip(next);
+  upsert(next);
+  // Un-keeping may put us over the limits again.
+  if (!keep) void applyRetention();
 }
 
 export async function saveThumbnail(id: string, jpeg: Blob): Promise<void> {

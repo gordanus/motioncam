@@ -275,3 +275,7 @@ main { overflow-y: auto; }
 }
 .tabs a[aria-current] { color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }
 .arm-controls .btn.secondary { flex-grow: 1; padding: 0 0.75rem; font-size: 0.95rem; white-space: nowrap; color: var(--muted); }
+/* Milestone 6: keep flag + settings section heading */
+.clip.kept { border-color: #c9a227; }
+.btn.keep[aria-pressed='true'] { color: #ffd75e; border-color: #c9a227; }
+.screen h3 { margin: 0.75rem 0 0; font-size: 1.05rem; }

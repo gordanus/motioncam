@@ -1,11 +1,22 @@
 // Derives status-bar warnings from app state. Pure — unit tested.
-// More sources (battery/charger, storage) join in later milestones.
+// Battery/charger joins in Milestone 7.
 
 import type { CameraStatus } from './camera/camera';
 import { isArmed, type Machine } from './state';
 import type { WakeLockState } from './wakelock';
 
-export type WarningKind = 'camera' | 'wakelock' | 'motion' | 'error';
+export type WarningKind = 'camera' | 'wakelock' | 'motion' | 'storage' | 'error';
+
+/** The parts of the storage state that produce warnings. */
+export interface StorageHealth {
+  /** quota − usage, bytes; null when unknown. */
+  freeBytes: number | null;
+  /** Retention can't free enough space: the remaining clips are all "keep". */
+  blockedByKept: boolean;
+}
+
+/** Below this much free space the status bar warns. */
+export const LOW_STORAGE_BYTES = 1024 ** 3;
 
 /** The parts of the motion state that produce warnings. */
 export interface MotionHealth {
@@ -26,6 +37,7 @@ export function computeWarnings(
   cam: CameraStatus,
   wake: WakeLockState,
   mot?: MotionHealth,
+  store?: StorageHealth,
 ): Warning[] {
   const out: Warning[] = [];
   const armed = isArmed(m.state);
@@ -55,6 +67,21 @@ export function computeWarnings(
       kind: 'wakelock',
       level: 'warn',
       text: 'This browser cannot keep the screen on. Set the screen timeout to the maximum.',
+    });
+  }
+
+  if (store?.freeBytes != null && store.freeBytes < LOW_STORAGE_BYTES) {
+    const mb = Math.max(0, Math.round(store.freeBytes / 1024 ** 2));
+    out.push({
+      kind: 'storage',
+      level: store.freeBytes < 200 * 1024 ** 2 ? 'error' : 'warn',
+      text: `Storage low: ${mb} MB left. Old clips are deleted automatically; free space on the phone or delete kept clips.`,
+    });
+  } else if (store?.blockedByKept) {
+    out.push({
+      kind: 'storage',
+      level: 'warn',
+      text: 'Phone storage is nearly full of clips marked Keep — nothing else can be cleaned up. Tap to see clips.',
     });
   }
 

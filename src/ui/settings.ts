@@ -1,8 +1,10 @@
-// Settings screen. Milestone 4: recording timings. Sensitivity lives on the
-// Live screen next to the motion bar so it can be tuned while watching.
-// Milestone 8 adds resolution/fps, audio, camera choice and retention.
+// Settings screen: recording timings and clip clean-up (retention).
+// Sensitivity lives on the Live screen next to the motion bar so it can be
+// tuned while watching. Milestone 8 adds resolution/fps, audio, camera choice.
 import { recordingMime } from '../controller';
 import { limits, settings, updateSettings, type Settings } from '../settings';
+import { storageInfo } from '../storage/library';
+import { fmtBytes } from './clips';
 import { h, type Screen } from './dom';
 
 type NumKey = keyof typeof limits;
@@ -41,6 +43,16 @@ function numberField(key: NumKey, label: string, unit: string, hint: string, ste
 }
 
 export const settingsScreen: Screen = (root) => {
+  const usage = h('p', { class: 'muted small' });
+  const renderUsage = () => {
+    const si = storageInfo.get();
+    usage.textContent = si
+      ? `App storage now: ${fmtBytes(si.usage)} used, ${fmtBytes(Math.max(0, si.quota - si.usage))} available.` +
+        (si.persisted === false ? ' Storage is not permanent yet — install the app to protect clips.' : '')
+      : '';
+  };
+  renderUsage();
+  const unsub = storageInfo.subscribe(renderUsage);
   root.append(
     h(
       'section',
@@ -49,6 +61,15 @@ export const settingsScreen: Screen = (root) => {
       numberField('armDelaySec', 'Arming countdown', 's', 'Time to leave the room after tapping Arm'),
       numberField('noMotionStopSec', 'Stop recording after no motion for', 's', 'Shorter = smaller clips, but may split one visit into several'),
       numberField('maxClipMin', 'Maximum clip length', 'min', 'Longer recordings continue in a new file', 0.5),
+      h('h3', null, 'Automatic clean-up'),
+      h(
+        'p',
+        { class: 'muted small' },
+        'When a limit is reached, the oldest clips are deleted first. Clips marked ★ Keep are never deleted automatically and don’t count toward the size limit. Clean-up also keeps at least 500 MB of phone storage free so recording never stops for lack of space.',
+      ),
+      numberField('maxStorageGB', 'Keep clips up to', 'GB', 'Total size of clips not marked Keep (≈ 50 min of 720p per GB)', 0.5),
+      numberField('maxAgeDays', 'Delete clips older than', 'days', '0 = never delete by age'),
+      usage,
       h(
         'p',
         { class: 'muted small' },
@@ -59,5 +80,5 @@ export const settingsScreen: Screen = (root) => {
       h('p', { class: 'muted small' }, `Version ${__APP_VERSION__}`),
     ),
   );
-  return () => {};
+  return unsub;
 };

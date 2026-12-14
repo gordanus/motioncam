@@ -15,6 +15,10 @@ export interface Settings {
   noMotionStopSec: number;
   /** Split recordings into files of at most this length. */
   maxClipMin: number;
+  /** Retention: all clips together stay under this size (GB). Oldest go first. */
+  maxStorageGB: number;
+  /** Retention: delete clips older than this many days; 0 = keep until space runs out. */
+  maxAgeDays: number;
 }
 
 const KEY = 'motioncam.settings.v1';
@@ -25,6 +29,8 @@ export const defaultSettings: Settings = {
   armDelaySec: 15,
   noMotionStopSec: 10,
   maxClipMin: 5,
+  maxStorageGB: 4,
+  maxAgeDays: 30,
 };
 
 /** Allowed ranges; values outside are clamped on load and on update. */
@@ -32,6 +38,8 @@ export const limits = {
   armDelaySec: { min: 10, max: 30 },
   noMotionStopSec: { min: 3, max: 60 },
   maxClipMin: { min: 0.5, max: 15 },
+  maxStorageGB: { min: 0.5, max: 200 },
+  maxAgeDays: { min: 0, max: 365 },
 } as const;
 
 function clamp(s: Settings): Settings {

@@ -59,3 +59,28 @@ describe('computeWarnings', () => {
     expect(computeWarnings(monitoring, live(), { status: 'unsupported' })).toHaveLength(1);
   });
 });
+
+describe('computeWarnings: storage', () => {
+  const MB = 1024 ** 2;
+  const ok = { freeBytes: 5000 * MB, blockedByKept: false };
+  it('nothing when there is plenty of space or it is unknown', () => {
+    expect(computeWarnings(idle, off, wakeOff, undefined, ok)).toEqual([]);
+    expect(computeWarnings(idle, off, wakeOff, undefined, { freeBytes: null, blockedByKept: false })).toEqual([]);
+  });
+  it('warns when space is low, error when nearly full', () => {
+    expect(computeWarnings(idle, off, wakeOff, undefined, { ...ok, freeBytes: 600 * MB })[0]).toMatchObject({
+      kind: 'storage',
+      level: 'warn',
+    });
+    expect(computeWarnings(idle, off, wakeOff, undefined, { ...ok, freeBytes: 50 * MB })[0]).toMatchObject({
+      kind: 'storage',
+      level: 'error',
+    });
+  });
+  it('warns when kept clips block cleanup', () => {
+    expect(computeWarnings(idle, off, wakeOff, undefined, { ...ok, blockedByKept: true })[0]).toMatchObject({
+      kind: 'storage',
+      level: 'warn',
+    });
+  });
+});
