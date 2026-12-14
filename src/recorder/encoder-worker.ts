@@ -24,6 +24,8 @@ const KEYFRAME_EVERY_US = 1_000_000;
 /** Encoder falling behind (slow phone): drop frames instead of queueing. */
 const MAX_ENCODE_QUEUE = 8;
 const US = 1000;
+/** After a motion hint, stay at full frame rate this long (ms). */
+const BOOST_HOLD_MS = 5000;
 
 function post(msg: FromEncoder, transfer: Transferable[] = []): void {
   self.postMessage(msg, transfer);
@@ -100,13 +102,24 @@ interface Clip {
 }
 
 let generation = 0;
-let settings: EncoderSettings = { bitrate: 2_500_000, frameRate: 30, preRollMs: 3000 };
+let settings: EncoderSettings = { bitrate: 2_500_000, frameRate: 30, preRollMs: 3000, idleFps: null };
 let videoEncoder: VideoEncoder | null = null;
 let videoBox: 'avc' | 'vp9' = 'avc';
 let videoCodec = '';
 let videoSize = '';
 let videoMeta: EncodedVideoChunkMetadata | undefined;
 let lastKeyTs = -Infinity;
+// --- Power saver -------------------------------------------------------------
+// While nothing happens, the pre-roll buffer only needs to show the empty
+// room, so most frames are skipped (10 fps instead of 30): roughly a third
+// of the encoder work, so less heat on the shelf. The controller sends
+// 'boost' on the very first motion check (before recording is confirmed),
+// and an open clip always gets every frame, so the action stays smooth.
+let boostUntil = 0;
+let lastEncodedTs = -Infinity;
+function fullRate(): boolean {
+  return settings.idleFps === null || clip !== null || pendingStart !== null || performance.now() < boostUntil;
+}
 let audioEncoder: AudioEncoder | null = null;
 let audioBox: 'aac' | 'opus' | null = null;
 let audioState: 'none' | 'ok' | 'failed' = 'none';
@@ -242,6 +255,7 @@ async function ensureVideoEncoder(frame: VideoFrame, gen: number): Promise<boole
   });
   videoEncoder.configure(pick.config);
   lastKeyTs = -Infinity;
+  lastEncodedTs = -Infinity;
   post({ type: 'ready', codec: videoCodec, audioCodec: audioBox });
   return true;
 }
@@ -283,6 +297,10 @@ async function pumpVideo(readable: ReadableStream<VideoFrame>, gen: number): Pro
         if (!(await ensureVideoEncoder(frame, gen))) continue;
         const enc = videoEncoder!;
         if (enc.encodeQueueSize > MAX_ENCODE_QUEUE) continue; // behind: drop this frame
+        // Idle: skip frames closer than 1/idleFps to the last encoded one
+        // (5 ms tolerance so camera timestamp jitter doesn't halve the rate).
+        if (!fullRate() && frame.timestamp - lastEncodedTs < 1e6 / settings.idleFps! - 5000) continue;
+        lastEncodedTs = frame.timestamp;
         const keyFrame = frame.timestamp - lastKeyTs >= KEYFRAME_EVERY_US;
         if (keyFrame) lastKeyTs = frame.timestamp;
         enc.encode(frame, { keyFrame });
@@ -357,6 +375,12 @@ self.onmessage = (ev: MessageEvent<ToEncoder>) => {
     }
     case 'detach':
       detach();
+      break;
+    case 'boost':
+      boostUntil = performance.now() + BOOST_HOLD_MS;
+      break;
+    case 'idle-fps':
+      settings = { ...settings, idleFps: msg.fps };
       break;
     case 'start':
       if (clip) closeClip('max-length');

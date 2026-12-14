@@ -137,15 +137,25 @@ export const settingsScreen: Screen = (root) => {
     renderLock();
 
     const format = h('p', { class: 'muted small' });
+    const saver = checkField(
+      'powerSaver',
+      'Save power while waiting',
+      'Until something moves, the seconds kept before motion are recorded at 10 fps instead of full speed, so the phone stays cooler. Recording itself is always full speed.',
+    );
+    const saverInput = saver.querySelector('input')!;
+
     const renderFormat = () => {
       const s = settings.get();
       const ps = prerollStatus.get();
+      const preOn = s.preRollSec > 0 && prerollSupported && ps.kind !== 'unsupported';
+      saverInput.disabled = !preOn;
+      saverInput.checked = s.powerSaver;
       const pre =
         s.preRollSec === 0
           ? 'pre-roll off'
           : !prerollSupported || ps.kind === 'unsupported'
             ? 'pre-roll unavailable in this browser'
-            : `${s.preRollSec} s pre-roll`;
+            : `${s.preRollSec} s pre-roll${s.powerSaver ? ' (10 fps while waiting)' : ''}`;
       format.textContent = recordingMime
         ? `Recording format: ${recordingMime.container === 'video/mp4' ? 'MP4 (H.264)' : 'WebM'}, ${s.resolution} at up to ${s.frameRate} fps, sound ${s.audio ? 'on' : 'off'}, ${pre}.`
         : 'This browser cannot record video.';
@@ -194,6 +204,7 @@ export const settingsScreen: Screen = (root) => {
             ? 'Each clip starts this long before the motion (0 = off). While armed the phone keeps encoding video, so it runs a little warmer'
             : 'Not available in this browser — clips start at the motion',
         ),
+        saver,
         format,
         h('h3', null, 'Black screen'),
         checkField(

@@ -9,6 +9,11 @@ export interface EncoderSettings {
   frameRate: number;
   /** How far back clips start. 0 = from the latest keyframe (≤ 1 s). */
   preRollMs: number;
+  /**
+   * Power saver: while nothing moves (no clip, no recent boost), encode only
+   * this many frames per second. null = always full rate.
+   */
+  idleFps: number | null;
 }
 
 export type ToEncoder =
@@ -22,7 +27,11 @@ export type ToEncoder =
   | { type: 'detach' }
   /** Open a clip that starts `preRollMs` back (or later, if the buffer is shorter). */
   | { type: 'start'; id: string; preRollMs: number }
-  | { type: 'stop'; id: string; reason: StopReason };
+  | { type: 'stop'; id: string; reason: StopReason }
+  /** Something moved: encode at full rate for the next few seconds. */
+  | { type: 'boost' }
+  /** Power-saver setting changed while attached. */
+  | { type: 'idle-fps'; fps: number | null };
 
 export type FromEncoder =
   /** Encoder configured; `codec` is the WebCodecs codec string in use. */

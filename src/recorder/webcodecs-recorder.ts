@@ -80,7 +80,19 @@ export class WebCodecsRecorder {
   }
 
   setOptions(o: Partial<EncoderSettings & { maxClipMs: number }>): void {
+    const prevIdle = this.opts.idleFps;
     this.opts = { ...this.opts, ...o };
+    if (this.attached && this.opts.idleFps !== prevIdle) this.send({ type: 'idle-fps', fps: this.opts.idleFps });
+  }
+
+  private lastBoost = 0;
+  /** Motion seen (maybe not confirmed yet): encode at full rate for a few seconds. */
+  boost(): void {
+    if (!this.attached) return;
+    const now = performance.now();
+    if (now - this.lastBoost < 1000) return;
+    this.lastBoost = now;
+    this.send({ type: 'boost' });
   }
 
   private send(msg: ToEncoder, transfer: Transferable[] = []): void {

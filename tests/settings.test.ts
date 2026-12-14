@@ -9,7 +9,9 @@ describe('sanitizeSettings', () => {
   });
 
   it('defaults keep audio off, use the back camera at 720p, 3 s pre-roll', () => {
-    expect(defaultSettings).toMatchObject({ audio: false, facingMode: 'environment', resolution: '720p', preRollSec: 3 });
+    expect(defaultSettings).toMatchObject({ audio: false, facingMode: 'environment', resolution: '720p', preRollSec: 3, powerSaver: true });
+    expect(sanitizeSettings({ powerSaver: false }).powerSaver).toBe(false);
+    expect(sanitizeSettings({ powerSaver: 'yes' }).powerSaver).toBe(true);
     expect(sanitizeSettings({ preRollSec: 0 }).preRollSec).toBe(0);
     expect(sanitizeSettings({ preRollSec: 60 }).preRollSec).toBe(10);
   });

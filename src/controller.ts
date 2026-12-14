@@ -38,6 +38,8 @@ export let prerollSupported = false;
 let recordingMimeWithAudio: MimeChoice | null = null;
 
 const START_CHECKS = 3;
+/** Pre-roll encoding rate while nothing moves, with the power saver on. */
+const POWER_SAVER_FPS = 10;
 /** Plain-frame fallback is taken this long into a clip, when the subject is in view. */
 const THUMB_DELAY_MS = 1000;
 
@@ -81,6 +83,7 @@ export function initController(): void {
     bitrate: RESOLUTIONS[s.resolution].videoBitsPerSecond,
     frameRate: s.frameRate,
     preRollMs: s.preRollSec * 1000,
+    idleFps: s.powerSaver ? POWER_SAVER_FPS : null,
     maxClipMs: s.maxClipMin * 60_000,
   });
   prerollSupported = webCodecsSupported();
@@ -179,6 +182,10 @@ export function initController(): void {
     lastSeq = mo.seq;
     const state = machine.get().state;
     if (mo.status !== 'running' || (state !== 'MONITORING' && state !== 'RECORDING')) return;
+
+    // First sign of motion: get the pre-roll encoder back to full frame rate
+    // now, before the debounce confirms it, so the action is smooth.
+    if (mo.motion) pre?.boost();
 
     const ev = gate.feed(mo.motion, performance.now());
     if (ev === 'start' && state === 'MONITORING') {

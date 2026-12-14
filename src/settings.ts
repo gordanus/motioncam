@@ -23,6 +23,8 @@ export interface Settings {
   maxClipMin: number;
   /** v2 pre-roll: each clip starts this many seconds before the motion. 0 = off. */
   preRollSec: number;
+  /** While armed and nothing moves, encode the pre-roll at 10 fps (less heat). */
+  powerSaver: boolean;
   /** Retention: clips not marked Keep stay under this size (GB). Oldest go first. */
   maxStorageGB: number;
   /** Retention: delete clips older than this many days; 0 = keep until space runs out. */
@@ -46,6 +48,7 @@ export const defaultSettings: Settings = {
   noMotionStopSec: 10,
   maxClipMin: 5,
   preRollSec: 3,
+  powerSaver: true,
   maxStorageGB: 4,
   maxAgeDays: 30,
   blackScreenWhenArmed: true,
@@ -79,6 +82,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     showMotionOverlay: bool(r.showMotionOverlay, d.showMotionOverlay),
     blackScreenWhenArmed: bool(r.blackScreenWhenArmed, d.blackScreenWhenArmed),
     audio: bool(r.audio, d.audio),
+    powerSaver: bool(r.powerSaver, d.powerSaver),
     facingMode: oneOf<FacingMode>(r.facingMode, ['environment', 'user'], d.facingMode),
     resolution: oneOf(r.resolution, Object.keys(RESOLUTIONS) as Resolution[], d.resolution),
     frameRate: oneOf(r.frameRate, FRAME_RATES, d.frameRate),
