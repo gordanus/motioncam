@@ -23,6 +23,8 @@ export type ToWorker =
    */
   | { type: 'start'; track?: WorkerTrack; readable?: ReadableStream<VideoFrame> }
   | { type: 'stop' }
+  /** The picture changed on purpose (zoom): learn the background afresh. */
+  | { type: 'reset' }
   | { type: 'params'; params: DetectorParams; intervalMs: number }
   | { type: 'zones'; zones: ZoneGrid }
   /** Whether to send the changed-pixel map (only while the overlay is visible). */

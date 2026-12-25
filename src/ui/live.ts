@@ -2,9 +2,10 @@
 // The camera stream lives in camera.ts, not here, so switching to another tab
 // doesn't stop it; this screen only attaches the stream to a <video>.
 import { dispatch, machine } from '../app';
-import { camera, cameraPermission, startCamera, stopCamera, type CameraStatus } from '../camera/camera';
+import { camera, cameraPermission, enableZoom, setZoom, startCamera, stopCamera, zoomKnown, type CameraStatus } from '../camera/camera';
 import { MAX_SENSITIVITY, MIN_SENSITIVITY } from '../motion/detector';
-import { motion, onHeat } from '../motion/motion';
+import { ignoreZones, motion, onHeat } from '../motion/motion';
+import { countIgnored } from '../motion/zones';
 import { settings, updateSettings } from '../settings';
 import { armingEndsAt, recordingMime, recordingSince } from '../controller';
 import { isArmed } from '../state';
@@ -21,6 +22,7 @@ function fmtInfo(s: Extract<CameraStatus, { kind: 'live' }>): string {
   if (label) parts.push(label);
   parts.push(s.info.audio ? 'sound on' : 'no sound');
   if (s.info.audioProblem) parts.push(s.info.audioProblem);
+  if (s.info.zoomProblem) parts.push(s.info.zoomProblem);
   return parts.join(' · ');
 }
 
@@ -98,14 +100,69 @@ export const liveScreen: Screen = (root) => {
     class: 'btn',
     onclick: () => updateSettings({ facingMode: settings.get().facingMode === 'user' ? 'environment' : 'user' }),
   });
+  // --- Zoom ------------------------------------------------------------------
+  // Hidden while armed: zooming looks like motion and would start a recording.
+  let zoomDragging = false;
+  const zoomLabel = h('strong');
+  const zoomSlider = h('input', {
+    type: 'range',
+    oninput: () => {
+      zoomDragging = true;
+      zoomLabel.textContent = fmtZoom(Number(zoomSlider.value));
+      void setZoom(Number(zoomSlider.value));
+    },
+    onchange: () => {
+      zoomDragging = false;
+      saveZoom(Number(zoomSlider.value));
+    },
+  });
+  const fmtZoom = (z: number) => `${z.toFixed(1)}×`;
+  const zoomNote = h('p', { class: 'small muted', hidden: true });
+  const saveZoom = (zoom: number) => {
+    updateSettings({ zoom }); // app.ts passes it on to the camera
+    const zones = countIgnored(ignoreZones.get()) > 0;
+    zoomNote.textContent = zones ? 'Check your ignore zones: they don’t move with the zoom.' : '';
+    zoomNote.hidden = !zones;
+  };
+  const zoomReset = h('button', { class: 'btn small', onclick: () => saveZoom(1) }, 'Reset');
+  const zoomRow = h('div', { class: 'row between' }, h('span', null, 'Zoom ', zoomLabel), zoomSlider, zoomReset);
+  const zoomEnable = h(
+    'button',
+    {
+      class: 'btn',
+      onclick: async () => {
+        zoomEnable.disabled = true;
+        const ok = await enableZoom();
+        zoomEnable.disabled = false;
+        if (ok) updateSettings({ zoomEnabled: true });
+        zoomNote.textContent = ok ? '' : 'Zoom is not available: this camera doesn’t offer it to Chrome, or permission was refused.';
+        zoomNote.hidden = ok;
+      },
+    },
+    'Enable zoom',
+  );
+  const renderZoom = (s: CameraStatus, armed: boolean) => {
+    const z = s.kind === 'live' ? s.info.zoom : undefined;
+    zoomRow.hidden = armed || !z;
+    zoomEnable.hidden = armed || s.kind !== 'live' || !!z || !s.info.zoomChecked || !zoomKnown();
+    if (armed) zoomNote.hidden = true;
+    if (!z || zoomDragging) return;
+    zoomSlider.min = String(z.min);
+    zoomSlider.max = String(z.max);
+    zoomSlider.step = String(z.step);
+    zoomSlider.value = String(z.value);
+    zoomLabel.textContent = fmtZoom(z.value);
+  };
   const motionPanel = h(
     'div',
     { class: 'panel' },
+    zoomRow,
+    zoomNote,
     h('div', { class: 'row between' }, h('span', null, 'Motion level'), meterText),
     meter,
     h('label', { class: 'row between' }, h('span', null, 'Sensitivity ', sensValue), sensSlider),
     h('label', { class: 'row check' }, overlayToggle, h('span', null, 'Show changed pixels on the preview')),
-    h('div', { class: 'row' }, zoneEditor.openButton, switchBtn),
+    h('div', { class: 'row' }, zoneEditor.openButton, switchBtn, zoomEnable),
   );
 
   const renderMotion = () => {
@@ -259,6 +316,7 @@ export const liveScreen: Screen = (root) => {
     camOffBtn.hidden = armed || s.kind !== 'live';
     screenOffBtn.hidden = !armed;
     switchBtn.hidden = armed;
+    renderZoom(s, armed);
   };
 
   root.append(

@@ -15,10 +15,13 @@
 import { createStore } from '../store';
 import {
   buildConstraints,
+  clampZoom,
   defaultCameraOptions,
   describeCameraError,
   INSECURE_CONTEXT_MESSAGE,
+  zoomRange,
   type CameraOptions,
+  type ZoomRange,
 } from './describe';
 
 export interface StreamInfo {
@@ -31,6 +34,12 @@ export interface StreamInfo {
   audio: boolean;
   /** Audio was asked for but couldn't be had (permission denied, no mic). */
   audioProblem?: string;
+  /** Present when the camera's zoom can be controlled. */
+  zoom?: ZoomRange & { value: number };
+  /** False while the camera may still report a zoom range (see ZOOM_RECHECK_MS). */
+  zoomChecked: boolean;
+  /** The chosen zoom couldn't be set; the camera runs without it. */
+  zoomProblem?: string;
 }
 
 export type CameraStatus =
@@ -52,6 +61,16 @@ let seq = 0;
 /** Set when audio was requested but the camera had to start without it. */
 let audioProblem: string | null = null;
 
+// --- zoom state (see "zoom" section below) ---
+/** Ask for zoom control when opening the camera (owner tapped Enable zoom). */
+let zoomWanted = false;
+/** Last requested zoom level; re-applied whenever the camera (re)starts. */
+let zoomValue = 1;
+let zoomProblem: string | null = null;
+let zoomChecked = false;
+/** Re-publishes the live status with fresh track info. */
+let refreshLive: () => void = () => {};
+
 /**
  * New options (from Settings). A running camera restarts with them; the
  * caller makes sure that doesn't happen mid-recording.
@@ -69,15 +88,26 @@ export function getCameraOptions(): CameraOptions {
 
 /**
  * getUserMedia, falling back to video only when the microphone is refused or
- * missing: a security camera without sound beats no camera at all.
+ * missing: a security camera without sound beats no camera at all. Likewise
+ * without zoom control; the two fall back independently.
  */
 async function openStream(opts: CameraOptions): Promise<MediaStream> {
   audioProblem = null;
+  const open = async (o: CameraOptions) => {
+    if (zoomWanted) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(buildConstraints(o, true));
+      } catch {
+        /* zoom control refused (or the camera failed): try without it */
+      }
+    }
+    return navigator.mediaDevices.getUserMedia(buildConstraints(o));
+  };
   try {
-    return await navigator.mediaDevices.getUserMedia(buildConstraints(opts));
+    return await open(opts);
   } catch (err) {
     if (!opts.audio) throw err;
-    const stream = await navigator.mediaDevices.getUserMedia(buildConstraints({ ...opts, audio: false }));
+    const stream = await open({ ...opts, audio: false });
     const name = err instanceof DOMException ? err.name : '';
     audioProblem =
       name === 'NotAllowedError'
@@ -93,7 +123,8 @@ function release(): void {
 }
 
 function infoOf(stream: MediaStream, track: MediaStreamTrack): StreamInfo {
-  const s = track.getSettings();
+  const s = track.getSettings() as MediaTrackSettings & { zoom?: number };
+  const range = rangeOf(track);
   return {
     audio: stream.getAudioTracks().length > 0,
     audioProblem: audioProblem ?? undefined,
@@ -102,6 +133,9 @@ function infoOf(stream: MediaStream, track: MediaStreamTrack): StreamInfo {
     frameRate: s.frameRate,
     facingMode: s.facingMode,
     label: track.label,
+    zoom: range ? { ...range, value: s.zoom ?? clampZoom(zoomValue, range) } : undefined,
+    zoomChecked: zoomChecked || range !== null,
+    zoomProblem: zoomProblem ?? undefined,
   };
 }
 
@@ -118,6 +152,14 @@ function attach(stream: MediaStream): void {
     if (current !== stream) return;
     camera.set({ kind: 'live', stream, info: infoOf(stream, track), muted: track.muted });
   };
+
+  refreshLive = setLive;
+  zoomChecked = false;
+  setTimeout(() => {
+    if (current !== stream) return;
+    zoomChecked = true;
+    setLive();
+  }, ZOOM_RECHECK_MS);
 
   track.addEventListener('mute', setLive);
   track.addEventListener('unmute', setLive);
@@ -157,6 +199,19 @@ export async function startCamera(opts: CameraOptions = options): Promise<boolea
       stream.getTracks().forEach((t) => t.stop());
       return false;
     }
+    // Zoom first, then publish 'live': motion detection and pre-roll must not
+    // start on the un-zoomed picture.
+    await restoreZoom(stream);
+    if (mySeq !== seq) {
+      stream.getTracks().forEach((t) => t.stop());
+      return false;
+    }
+    if (stream.getVideoTracks()[0]?.readyState === 'ended') {
+      // Died while we waited, before attach() could listen for `ended`.
+      stream.getTracks().forEach((t) => t.stop());
+      camera.set({ kind: 'stopped', reason: 'The camera stream ended unexpectedly.' });
+      return false;
+    }
     attach(stream);
     return camera.get().kind === 'live';
   } catch (err) {
@@ -187,6 +242,118 @@ export async function cameraPermission(): Promise<PermissionState | 'unknown'> {
   } catch {
     return 'unknown';
   }
+}
+
+// --- zoom ------------------------------------------------------------------
+// The camera's own zoom, set with applyConstraints on the live track. It acts
+// on the camera itself, so the preview, motion detection and recording (which
+// use clones of the track) should all get the zoomed picture, at no extra
+// per-frame cost.
+//  - Chrome fills in the zoom range a moment after getUserMedia resolves, so
+//    a missing range right at the start isn't final.
+//  - Zoom must be sent alone: Chrome refuses to mix it with size/fps.
+//  - It only works while the page is visible.
+const ZOOM_RECHECK_MS = 1500;
+const ZOOM_APPLY_TIMEOUT_MS = 2000;
+const ZOOM_SETTLE_MS = 300;
+
+function rangeOf(track: MediaStreamTrack): ZoomRange | null {
+  return zoomRange(track.getCapabilities?.());
+}
+
+async function waitForRange(track: MediaStreamTrack): Promise<ZoomRange | null> {
+  const end = performance.now() + ZOOM_RECHECK_MS;
+  for (;;) {
+    const r = rangeOf(track);
+    if (r || track.readyState === 'ended' || performance.now() >= end) return r;
+    await new Promise((res) => setTimeout(res, 100));
+  }
+}
+
+async function applyZoom(track: MediaStreamTrack, range: ZoomRange, value: number): Promise<void> {
+  const zoom = clampZoom(value, range);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      track.applyConstraints({ advanced: [{ zoom } as MediaTrackConstraintSet] }),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timed out')), ZOOM_APPLY_TIMEOUT_MS);
+      }),
+    ]);
+    zoomProblem = null;
+  } catch (err) {
+    console.warn('Setting zoom failed', err);
+    zoomProblem = 'Zoom could not be set';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Puts a freshly opened camera at the chosen zoom. Never throws. */
+async function restoreZoom(stream: MediaStream): Promise<void> {
+  zoomProblem = null;
+  const track = stream.getVideoTracks()[0];
+  if (!track || zoomValue === 1) return; // 1× is how cameras start
+  const range = await waitForRange(track);
+  if (range) {
+    await applyZoom(track, range, zoomValue);
+    // Let un-zoomed frames still in the pipeline pass before anyone looks:
+    // they would read as motion and start a false recording while armed.
+    await new Promise((r) => setTimeout(r, ZOOM_SETTLE_MS));
+  } else zoomProblem = 'Zoom could not be restored';
+}
+
+let zoomBusy = false;
+let zoomPending = false;
+
+/**
+ * Zoom the running camera. Safe to call for every slider step: one request
+ * runs at a time and only the newest value is sent after it.
+ */
+export async function setZoom(value: number): Promise<void> {
+  zoomValue = value;
+  zoomPending = true;
+  if (zoomBusy) return;
+  zoomBusy = true;
+  try {
+    while (zoomPending) {
+      zoomPending = false;
+      const track = current?.getVideoTracks()[0];
+      const range = track && rangeOf(track);
+      if (track && range) await applyZoom(track, range, zoomValue);
+    }
+  } finally {
+    zoomBusy = false;
+  }
+  refreshLive();
+}
+
+/** Saved zoom settings. Applies a changed level without restarting the camera. */
+export function setZoomPreference(enabled: boolean, value: number): void {
+  zoomWanted = enabled;
+  if (value !== zoomValue) void setZoom(value);
+}
+
+/** Whether this browser knows about camera zoom at all. */
+export function zoomKnown(): boolean {
+  const c = navigator.mediaDevices?.getSupportedConstraints?.() as { zoom?: boolean } | undefined;
+  return c?.zoom === true;
+}
+
+/**
+ * Reopens the camera asking for zoom control (may show a permission prompt).
+ * True if the camera then offers zoom.
+ */
+export async function enableZoom(): Promise<boolean> {
+  zoomWanted = true;
+  let ok = false;
+  if (await restartCamera()) {
+    const track = current?.getVideoTracks()[0];
+    ok = !!track && (await waitForRange(track)) !== null;
+  }
+  if (!ok) zoomWanted = false;
+  refreshLive();
+  return ok;
 }
 
 // --- auto-resume -----------------------------------------------------------

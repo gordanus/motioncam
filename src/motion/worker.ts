@@ -7,7 +7,7 @@
 // (~5/s) and close the rest immediately. VideoFrames hold GPU/camera
 // buffers, so every frame MUST be closed or the camera stalls.
 
-import { analyze, createDetector, motionBox, sensitivityToParams, toGray, workingSize, type Box, type Detector } from './detector';
+import { analyze, createDetector, motionBox, resetDetector, sensitivityToParams, toGray, workingSize, type Box, type Detector } from './detector';
 import type { FromWorker, ToWorker, WorkerTrack } from './protocol';
 import { createZoneGrid, rasterize, type ZoneGrid } from './zones';
 
@@ -198,6 +198,9 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
     }
     case 'stop':
       stop();
+      break;
+    case 'reset':
+      if (detector) resetDetector(detector);
       break;
     case 'params':
       params = msg.params;

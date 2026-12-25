@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSettings, sanitizeSettings } from '../src/settings';
+import { defaultSettings, mergeSettings, sanitizeSettings } from '../src/settings';
 
 describe('sanitizeSettings', () => {
   it('gives defaults for nothing / garbage', () => {
@@ -47,5 +47,18 @@ describe('sanitizeSettings', () => {
       frameRate: 30,
       audio: false,
     });
+  });
+});
+
+describe('zoom settings', () => {
+  it('accepts positive numbers only', () => {
+    expect(sanitizeSettings({ zoom: 2.5 }).zoom).toBe(2.5);
+    for (const zoom of [0, -1, 'x', null, Infinity]) expect(sanitizeSettings({ zoom }).zoom).toBe(1);
+  });
+
+  it('resets when switching between front and back camera, not otherwise', () => {
+    const s = { ...defaultSettings, zoom: 3 };
+    expect(mergeSettings(s, { facingMode: 'user' }).zoom).toBe(1);
+    expect(mergeSettings(s, { facingMode: 'environment', sensitivity: 4 }).zoom).toBe(3);
   });
 });

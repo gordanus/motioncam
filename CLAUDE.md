@@ -98,6 +98,14 @@ Run in a Web Worker so the UI stays smooth. ~5 checks/second is plenty.
 
 Put the diff math in `detector.ts` as a pure function (frame in, motion-score out) with **unit tests** covering: no motion, localized motion, whole-frame brightness change (must NOT trigger), motion inside an ignore zone (must NOT trigger).
 
+## Camera zoom
+
+**Built (added 2026-12-25, phone test pending).** Hardware zoom only, via `track.applyConstraints({ advanced: [{ zoom }] })` in `camera.ts`; no software crop fallback.
+
+- Normal startup never asks for zoom permission; only the **Enable zoom** button does (`video.zoom: true`, then saved as `zoomEnabled`).
+- `restoreZoom()` runs before the camera is published as `live` and waits briefly for the picture to settle. Otherwise the detector learns the un-zoomed picture and starts a false recording after a camera restart while armed.
+- A zoom change sends `reset` to the motion worker. The control is hidden while armed, and ignore zones don't follow the zoom.
+
 ## Recording
 
 - Start `MediaRecorder` on the live stream when RECORDING begins; `stop()` after the no-motion timeout.

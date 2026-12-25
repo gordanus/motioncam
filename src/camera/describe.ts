@@ -48,7 +48,7 @@ export const defaultCameraOptions: CameraOptions = cameraOptions('environment', 
  * Audio only when opted in. Echo cancellation / noise suppression are for
  * calls; for a room recording they would cut quiet sounds, so they're off.
  */
-export function buildConstraints(o: CameraOptions): MediaStreamConstraints {
+export function buildConstraints(o: CameraOptions, withZoom = false): MediaStreamConstraints {
   return {
     audio: o.audio ? { echoCancellation: false, noiseSuppression: false, autoGainControl: true } : false,
     video: {
@@ -56,8 +56,32 @@ export function buildConstraints(o: CameraOptions): MediaStreamConstraints {
       width: { ideal: o.width },
       height: { ideal: o.height },
       frameRate: { ideal: o.frameRate },
+      // Asks for permission to control zoom; it doesn't set a zoom level.
+      // (TypeScript's DOM types don't know `zoom`.)
+      ...(withZoom ? ({ zoom: true } as MediaTrackConstraints) : {}),
     },
   };
+}
+
+// --- Zoom ---------------------------------------------------------------------
+export interface ZoomRange {
+  min: number;
+  max: number;
+  step: number;
+}
+
+/** The camera's zoom range from track.getCapabilities(), or null if it has none. */
+export function zoomRange(capabilities: unknown): ZoomRange | null {
+  const z = (capabilities as { zoom?: Partial<ZoomRange> } | null | undefined)?.zoom;
+  const min = Number(z?.min);
+  const max = Number(z?.max);
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) return null;
+  const step = Number(z?.step);
+  return { min, max, step: step > 0 ? step : 0.1 };
+}
+
+export function clampZoom(value: number, r: ZoomRange): number {
+  return Math.min(r.max, Math.max(r.min, value));
 }
 
 export const INSECURE_CONTEXT_MESSAGE =

@@ -200,11 +200,26 @@ export function initMotion(): void {
     if (s.showMotionOverlay !== prev.showMotionOverlay) sendOverlayFlag();
   });
 
+  // Zooming changes the whole picture: drop the learned background, and once
+  // more shortly after, since the lens can still be moving when it reports done.
+  // 400 ms = 2 checks, so a leftover frame can't reach the 3 that start a clip.
+  let lastZoom: number | undefined;
+  let settle: ReturnType<typeof setTimeout> | undefined;
+  const followZoom = (zoom: number | undefined) => {
+    if (zoom === lastZoom) return;
+    lastZoom = zoom;
+    send({ type: 'reset' });
+    clearTimeout(settle);
+    settle = setTimeout(() => send({ type: 'reset' }), 400);
+  };
+
   const follow = () => {
     const c = camera.get();
     if (c.kind === 'live') {
+      followZoom(c.info.zoom?.value);
       if (feeding?.stream !== c.stream) startFeeding(c.stream);
     } else {
+      lastZoom = undefined; // a new stream settles its zoom again
       stopFeeding();
     }
   };

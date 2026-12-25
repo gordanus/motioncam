@@ -37,6 +37,10 @@ export interface Settings {
   frameRate: FrameRate;
   /** Record sound too. Off by default (privacy; see README). */
   audio: boolean;
+  /** Camera zoom level; clamped to what the camera offers when applied. */
+  zoom: number;
+  /** Ask for zoom control when opening the camera (set once that has worked). */
+  zoomEnabled: boolean;
 }
 
 const KEY = 'motioncam.settings.v1';
@@ -56,6 +60,8 @@ export const defaultSettings: Settings = {
   resolution: '720p',
   frameRate: 30,
   audio: false,
+  zoom: 1,
+  zoomEnabled: false,
 };
 
 /** Allowed ranges; values outside are clamped on load and on update. */
@@ -76,12 +82,15 @@ export function sanitizeSettings(raw: unknown): Settings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const d = defaultSettings;
   const sens = r.sensitivity === undefined || r.sensitivity === null ? NaN : Math.round(Number(r.sensitivity));
+  const zoom = Number(r.zoom);
   const out: Settings = {
     ...d,
     sensitivity: Number.isFinite(sens) ? Math.min(MAX_SENSITIVITY, Math.max(MIN_SENSITIVITY, sens)) : d.sensitivity,
     showMotionOverlay: bool(r.showMotionOverlay, d.showMotionOverlay),
     blackScreenWhenArmed: bool(r.blackScreenWhenArmed, d.blackScreenWhenArmed),
     audio: bool(r.audio, d.audio),
+    zoom: Number.isFinite(zoom) && zoom > 0 ? zoom : d.zoom,
+    zoomEnabled: bool(r.zoomEnabled, d.zoomEnabled),
     powerSaver: bool(r.powerSaver, d.powerSaver),
     facingMode: oneOf<FacingMode>(r.facingMode, ['environment', 'user'], d.facingMode),
     resolution: oneOf(r.resolution, Object.keys(RESOLUTIONS) as Resolution[], d.resolution),
@@ -113,8 +122,14 @@ settings.subscribe((s) => {
   }
 });
 
+/** Applies a change. Switching front/back resets zoom: their ranges differ. */
+export function mergeSettings(s: Settings, patch: Partial<Settings>): Settings {
+  const switched = patch.facingMode !== undefined && patch.facingMode !== s.facingMode;
+  return sanitizeSettings({ ...s, ...(switched ? { zoom: defaultSettings.zoom } : {}), ...patch });
+}
+
 export function updateSettings(patch: Partial<Settings>): void {
-  settings.set((s) => sanitizeSettings({ ...s, ...patch }));
+  settings.set((s) => mergeSettings(s, patch));
 }
 
 /** Everything back to defaults (ignore zones and clips are stored separately). */

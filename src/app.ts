@@ -1,6 +1,6 @@
 // Shared app-wide state, so screens and the status bar observe the same
 // machine, plus the glue between camera, wake lock and the state machine.
-import { camera, initCamera, setCameraOptions } from './camera/camera';
+import { camera, initCamera, setCameraOptions, setZoomPreference } from './camera/camera';
 import { cameraOptions } from './camera/describe';
 import { initMotion } from './motion/motion';
 import { settings } from './settings';
@@ -22,6 +22,8 @@ export function initApp(): void {
   const applyCameraSettings = () => {
     if (isArmed(machine.get().state)) return;
     const s = settings.get();
+    // Before setCameraOptions, so a restart (camera switch) uses the new zoom.
+    setZoomPreference(s.zoomEnabled, s.zoom);
     setCameraOptions(cameraOptions(s.facingMode, s.resolution, s.frameRate, s.audio));
   };
   applyCameraSettings();

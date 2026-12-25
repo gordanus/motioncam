@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildConstraints,
+  clampZoom,
+  zoomRange,
   cameraOptions,
   mbPerMinute,
   defaultCameraOptions,
@@ -64,5 +66,26 @@ describe('camera options', () => {
     expect(mbPerMinute('480p')).toBe(9);
     expect(mbPerMinute('720p')).toBe(19);
     expect(mbPerMinute('1080p')).toBe(38);
+  });
+});
+
+describe('zoom', () => {
+  it('asks for zoom control only when told to', () => {
+    expect(buildConstraints(defaultCameraOptions).video).not.toHaveProperty('zoom');
+    expect(buildConstraints(defaultCameraOptions, true).video).toMatchObject({ zoom: true, width: { ideal: 1280 } });
+  });
+
+  it('reads the range, or null when the camera has no usable zoom', () => {
+    expect(zoomRange({ zoom: { min: 1, max: 8, step: 0.1 } })).toEqual({ min: 1, max: 8, step: 0.1 });
+    expect(zoomRange({ zoom: { min: 1, max: 8, step: 0 } })!.step).toBe(0.1);
+    expect(zoomRange({ zoom: { min: 1, max: 1 } })).toBeNull();
+    expect(zoomRange({ zoom: {} })).toBeNull();
+    expect(zoomRange({})).toBeNull();
+    expect(zoomRange(undefined)).toBeNull();
+  });
+
+  it('clamps to the range', () => {
+    const r = { min: 0.6, max: 4, step: 0.1 };
+    expect([0.1, 1, 9].map((z) => clampZoom(z, r))).toEqual([0.6, 1, 4]);
   });
 });
