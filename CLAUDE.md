@@ -100,7 +100,7 @@ Put the diff math in `detector.ts` as a pure function (frame in, motion-score ou
 
 ## Camera zoom
 
-**Built (added 2026-12-25, phone test pending).** Hardware zoom only, via `track.applyConstraints({ advanced: [{ zoom }] })` in `camera.ts`; no software crop fallback.
+**Built (added and confirmed on the phone 2026-12-25).** Hardware zoom only, via `track.applyConstraints({ advanced: [{ zoom }] })` in `camera.ts`; no software crop fallback.
 
 - Normal startup never asks for zoom permission; only the **Enable zoom** button does (`video.zoom: true`, then saved as `zoomEnabled`).
 - `restoreZoom()` runs before the camera is published as `live` and waits briefly for the picture to settle. Otherwise the detector learns the un-zoomed picture and starts a false recording after a camera restart while armed.
@@ -178,7 +178,7 @@ First session: confirm OS/shell, Node version, that `npm` works, and the phone m
 9. **v2 Pre-roll** — WebCodecs ring buffer + Mediabunny MP4, setting 0–10 s (default 3), MediaRecorder fallback. *Done when:* a clip starts ~3 s before the person enters the frame.
 10. **Better thumbnails** — frame with the most motion, moving area outlined. *Done when:* a walk-past clip's thumbnail shows the person boxed, not an empty room.
 
-**Status:** milestones 1–8 (v1), 9 (v2 pre-roll) and 10 (better thumbnails) are done and tested on the owner's phone. Remaining ideas are in "Out of scope" and need a server or a native app.
+**Status:** milestones 1–8 (v1), 9 (v2 pre-roll) and 10 (better thumbnails), plus the power saver and camera zoom, are done and tested on the owner's phone. Remaining ideas are in "Out of scope" and need a server or a native app.
 
 ## Working agreements for Claude Code
 

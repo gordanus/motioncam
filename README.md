@@ -29,7 +29,7 @@ Each clip also contains the seconds *before* the motion, so the moment someone e
 
 - Better thumbnails: each clip's thumbnail is the frame with the most motion in its first ~3 s, with the moving area outlined in amber (ignore zones excluded). Falls back to a plain frame 1 s in if motion detection isn't running.
 - Power saver (on by default, Settings → "Save power while waiting"): while armed and nothing moves, the pre-roll is encoded at 10 fps instead of full rate, about a third of the encoder work, so the phone stays cooler. The first motion check switches back to full rate, before recording is even confirmed, so the action itself is always smooth; only the quiet seconds at the start of a clip are at 10 fps.
-- Camera zoom (Live screen, while not armed; phone test pending): uses the camera's own zoom, so the preview, motion detection and recordings should all get the zoomed picture. Saved and restored when the camera restarts; switching front/back resets it. If no slider shows, tap **Enable zoom** (Chrome may ask for permission); some cameras don't offer zoom to Chrome. Ignore zones don't move with the zoom, so check them after changing it.
+- Camera zoom (Live screen, while not armed): uses the camera's own zoom, so the preview, motion detection and recordings all get the zoomed picture. Saved and restored when the camera restarts; switching front/back resets it. If no slider shows, tap **Enable zoom** (Chrome may ask for permission); some cameras don't offer zoom to Chrome. Ignore zones don't move with the zoom, so check them after changing it.
 
 ### Out of scope
 
